@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Employee;
 use App\Models\Role;
 use App\Models\User;
 use Database\Seeders\RolePermissionSeeder;
@@ -70,7 +71,7 @@ class OrganizationManagementTest extends TestCase
             'kind' => 'clinical',
         ])->assertCreated()->json('data');
 
-        $this->postJson('/api/admin/employees', [
+        $employee = $this->postJson('/api/admin/employees', [
             'employee_no' => 'EMP-01',
             'full_name' => ['ar' => 'سارة علي', 'en' => 'Sara Ali'],
             'department_id' => $department['id'],
@@ -86,9 +87,20 @@ class OrganizationManagementTest extends TestCase
         ])->assertCreated()
             ->assertJsonPath('data.employee_no', 'EMP-01')
             ->assertJsonPath('data.full_name', 'Sara Ali')
-            ->assertJsonPath('data.roles.0.name', 'therapist');
+            ->assertJsonPath('data.roles.0.name', 'therapist')
+            ->json('data');
 
         $this->assertDatabaseHas('users', ['email' => 'sara@example.test', 'type' => 'employee']);
+        $additionalDepartment = $this->postJson('/api/admin/departments', [
+            'name' => ['ar' => 'التقييم', 'en' => 'Assessment'],
+            'kind' => 'clinical',
+        ])->assertCreated()->json('data');
+        Employee::findOrFail($employee['id'])->departments()->attach($additionalDepartment['id']);
+        $this->getJson('/api/admin/employees/'.$employee['id'])
+            ->assertOk()
+            ->assertJsonPath('data.department_name', 'Therapy')
+            ->assertJsonPath('data.department_names.0', 'Assessment')
+            ->assertJsonPath('data.specialization_names', []);
         $employeeList = $this->getJson('/api/admin/employees?search=EMP-01')
             ->assertOk()->assertJsonPath('meta.total', 1);
         $this->assertArrayNotHasKey('basic_salary', $employeeList->json('data.0'));

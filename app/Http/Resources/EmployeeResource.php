@@ -36,6 +36,12 @@ class EmployeeResource extends BaseResource
             'direct_manager_name' => $this->whenLoaded('manager', fn () => $this->manager?->user?->name),
             'specialization_ids' => $this->whenLoaded('specializations', fn () => $this->specializations->pluck('id')->values()),
             'department_ids' => $this->whenLoaded('departments', fn () => $this->departments->pluck('id')->values()),
+            'specialization_names' => $this->whenLoaded('specializations', fn () => $this->specializations
+                ->map(fn ($specialization) => $specialization->getTranslation('name', app()->getLocale()))
+                ->values()),
+            'department_names' => $this->whenLoaded('departments', fn () => $this->departments
+                ->map(fn ($department) => $department->getTranslation('name', app()->getLocale()))
+                ->values()),
             'is_therapist' => $this->is_therapist,
             'is_consultant' => $this->is_consultant,
             'work_types' => $this->work_types,
