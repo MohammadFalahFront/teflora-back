@@ -2,8 +2,10 @@
 
 namespace App\Services;
 
+use App\Enums\UserType;
 use App\Exceptions\AuthException;
 use App\Models\User;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
@@ -20,8 +22,37 @@ class AuthService
 
     public const TOKEN_NAME = 'teflora-api';
 
+    public function __construct(private readonly FamilyService $families) {}
+
+    /**
+     * Parent portal sign-up: the account and its guardian file, signed in right away.
+     * Children are linked later by the staff, so a new account sees no child data.
+     *
+     * @return array{token: string, token_type: string, user: User}
+     */
+    public function registerParent(array $data, string $ip): array
+    {
+        $guardian = $this->families->createGuardian([
+            // One name field in the portal; stored for both languages so it always shows.
+            'full_name' => ['ar' => $data['name'], 'en' => $data['name']],
+            'user' => Arr::only($data, ['email', 'phone', 'password', 'locale']),
+        ]);
+
+        return $this->startSession($guardian->user, $ip);
+    }
+
+    /**
+     * Parent portal sign-in. A staff account gets the same answer as a wrong password.
+     *
+     * @return array{token: string, token_type: string, user: User}
+     */
+    public function loginParent(string $email, string $password, string $ip): array
+    {
+        return $this->login($email, $password, $ip, UserType::Parent);
+    }
+
     /** @return array{token: string, token_type: string, user: User} */
-    public function login(string $email, string $password, string $ip): array
+    public function login(string $email, string $password, string $ip, ?UserType $type = null): array
     {
         $key = 'login:'.sha1(Str::lower($email).'|'.$ip);
 
@@ -29,7 +60,9 @@ class AuthService
             throw AuthException::tooManyAttempts(RateLimiter::availableIn($key));
         }
 
-        $user = User::where('email', $email)->first();
+        $user = User::where('email', $email)
+            ->when($type, fn ($query) => $query->where('type', $type))
+            ->first();
 
         if (! $user || ! Hash::check($password, $user->password)) {
             RateLimiter::hit($key, self::LOCKOUT_SECONDS);
@@ -48,6 +81,12 @@ class AuthService
             throw AuthException::accountInactive();
         }
 
+        return $this->startSession($user, $ip);
+    }
+
+    /** @return array{token: string, token_type: string, user: User} */
+    private function startSession(User $user, string $ip): array
+    {
         $user->forceFill(['last_login_at' => now(), 'last_login_ip' => $ip])->save();
 
         return [

@@ -8,6 +8,7 @@ use App\Http\Controllers\Api\Admin\SchedulingController;
 use App\Http\Controllers\Api\Admin\SpecializationController;
 use App\Http\Controllers\Api\Admin\UserController;
 use App\Http\Controllers\Api\Auth\AuthController;
+use App\Http\Controllers\Api\Auth\ParentAuthController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -26,6 +27,13 @@ Route::prefix('auth')->group(function () {
     Route::middleware(['auth:sanctum', 'active'])->group(function () {
         Route::post('/logout', [AuthController::class, 'logout']);
         Route::get('/me', [AuthController::class, 'me']);
+    });
+
+    // Parent portal
+    Route::prefix('parent')->group(function () {
+        Route::post('/register', [ParentAuthController::class, 'register'])->middleware('throttle:10,1,parent-register');
+        Route::post('/login', [ParentAuthController::class, 'login']);
+        Route::post('/logout', [ParentAuthController::class, 'logout'])->middleware(['auth:sanctum', 'active', 'user.type:parent']);
     });
 });
 

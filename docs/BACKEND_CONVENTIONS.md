@@ -43,6 +43,7 @@ public function store(CreateSpecializationRequest $request): JsonResponse
 |---|---|---|---|
 | Public | `/api/...` | زوار الموقع | بدون |
 | Auth | `/api/auth/...` | تسجيل الدخول والخروج، `me` | `login` مفتوح، والباقي `auth:sanctum` + `active` |
+| Auth (بوابة الأهل) | `/api/auth/parent/...` | تسجيل ولي الأمر ودخوله وخروجه | `register` و`login` مفتوحان، و`logout`: `auth:sanctum` + `active` + `user.type:parent` |
 | Me | `/api/me/...` | بيانات المستخدم المسجّل نفسه (بوابة الأهل: `/api/me/children`) | `auth:sanctum` + `active` |
 | Admin | `/api/admin/...` | لوحة الإدارة | `auth:sanctum` + `active` + `user.type:admin,employee` + صلاحية لكل مسار |
 

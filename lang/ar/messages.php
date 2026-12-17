@@ -19,6 +19,7 @@ return [
 
     // ---- module messages: one array per module, keyed by reason ----
     'auth' => [
+        'registered' => 'تم إنشاء الحساب بنجاح',
         'logged_in' => 'تم تسجيل الدخول بنجاح',
         'logged_out' => 'تم تسجيل الخروج بنجاح',
         'invalid_credentials' => 'البريد الإلكتروني أو كلمة المرور غير صحيحة',
