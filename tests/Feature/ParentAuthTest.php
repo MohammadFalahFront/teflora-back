@@ -4,7 +4,6 @@ namespace Tests\Feature;
 
 use App\Enums\UserStatus;
 use App\Enums\UserType;
-use App\Models\Guardian;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -38,7 +37,7 @@ class ParentAuthTest extends TestCase
 
         $user = User::where('email', 'sara@teflora.test')->firstOrFail();
         $this->assertNotNull($user->last_login_at);
-        $this->assertSame('Sara Ahmad', Guardian::where('user_id', $user->id)->firstOrFail()->getTranslation('full_name', 'ar'));
+        $this->assertSame('Sara Ahmad', $user->name);
 
         $this->withToken($res->json('data.token'))->getJson('/api/auth/me')->assertOk();
         $this->withToken($res->json('data.token'))->getJson('/api/admin/users')->assertForbidden();
@@ -47,14 +46,20 @@ class ParentAuthTest extends TestCase
     public function test_register_ignores_privileged_fields(): void
     {
         $this->postJson('/api/auth/parent/register', $this->payload([
-            'type' => 'admin', 'status' => 'suspended', 'roles' => [1], 'notes' => 'x',
+            'type' => 'employee', 'status' => 'suspended', 'roles' => [1], 'notes' => 'x',
         ]))->assertCreated();
 
         $user = User::firstOrFail();
         $this->assertSame(UserType::Parent, $user->type);
         $this->assertSame(UserStatus::Active, $user->status);
         $this->assertCount(0, $user->roles);
-        $this->assertNull(Guardian::firstOrFail()->notes);
+    }
+
+    public function test_register_phone_is_optional(): void
+    {
+        $this->postJson('/api/auth/parent/register', $this->payload(['phone' => null]))->assertCreated();
+
+        $this->assertNull(User::firstOrFail()->phone);
     }
 
     public function test_register_validation(): void
@@ -62,13 +67,14 @@ class ParentAuthTest extends TestCase
         $this->postJson('/api/auth/parent/register', [])
             ->assertStatus(422)
             ->assertJsonPath('reason', 'validation_failed')
-            ->assertJsonStructure(['errors' => ['name', 'email', 'phone', 'password']]);
+            ->assertJsonStructure(['errors' => ['name', 'email', 'password']])
+            ->assertJsonMissingPath('errors.phone');
 
         User::factory()->create(['email' => 'sara@teflora.test', 'phone' => '0501234567']);
         $this->postJson('/api/auth/parent/register', $this->payload(['password_confirmation' => 'different']))
             ->assertStatus(422)
             ->assertJsonStructure(['errors' => ['email', 'phone', 'password']]);
-        $this->assertSame(0, Guardian::count());
+        $this->assertSame(0, User::where('type', 'parent')->count());
     }
 
     public function test_parent_login(): void

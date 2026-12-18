@@ -9,7 +9,7 @@ use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Keeps each API area for its own users:
- *   admin area -> user.type:admin,employee
+ *   admin area -> user.type:employee
  * Fine-grained access (what a staff member may do) is the route's permission.
  */
 class EnsureUserType

@@ -22,23 +22,19 @@ class AuthService
 
     public const TOKEN_NAME = 'teflora-api';
 
-    public function __construct(private readonly FamilyService $families) {}
+    public function __construct(private readonly GuardianService $guardians) {}
 
     /**
-     * Parent portal sign-up: the account and its guardian file, signed in right away.
-     * Children are linked later by the staff, so a new account sees no child data.
+     * Parent portal sign-up: the parent (guardian) account, signed in right away.
+     * The parent then adds their children from the portal.
      *
      * @return array{token: string, token_type: string, user: User}
      */
     public function registerParent(array $data, string $ip): array
     {
-        $guardian = $this->families->createGuardian([
-            // One name field in the portal; stored for both languages so it always shows.
-            'full_name' => ['ar' => $data['name'], 'en' => $data['name']],
-            'user' => Arr::only($data, ['email', 'phone', 'password', 'locale']),
-        ]);
+        $parent = $this->guardians->createGuardian(Arr::only($data, ['name', 'email', 'phone', 'password', 'locale']));
 
-        return $this->startSession($guardian->user, $ip);
+        return $this->startSession($parent, $ip);
     }
 
     /**
@@ -105,6 +101,6 @@ class AuthService
     /** The signed-in user with everything the frontend needs to show/hide screens. */
     public function profile(User $user): User
     {
-        return $user->load('roles');
+        return $user->load(['roles', 'specialization']);
     }
 }

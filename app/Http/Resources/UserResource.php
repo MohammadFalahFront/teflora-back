@@ -20,10 +20,15 @@ class UserResource extends BaseResource
             'status' => $this->status?->value,
             'locale' => $this->locale,
             'avatar' => $this->avatar,
+            'is_consultant' => (bool) $this->is_consultant,
+            'specialization' => $this->whenLoaded('specialization', fn () => $this->specialization ? [
+                'id' => $this->specialization->id,
+                'name' => $this->specialization->getTranslation('name', app()->getLocale()),
+            ] : null),
             'roles' => $this->whenLoaded('roles', fn () => $this->roles->map(fn (Role $role) => [
                 'id' => $role->id,
-                'name' => $role->name,
-                'display_name' => $role->getTranslation('display_name', app()->getLocale()),
+                'name' => $role->label(),
+                'is_system' => (bool) $role->is_system,
             ])->values()),
             'last_login_at' => $this->last_login_at?->toIso8601String(),
             ...$this->timestamps(),

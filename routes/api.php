@@ -1,14 +1,27 @@
 <?php
 
-use App\Http\Controllers\Api\Admin\ClinicalController;
-use App\Http\Controllers\Api\Admin\FamilyController;
-use App\Http\Controllers\Api\Admin\OrganizationController;
+use App\Http\Controllers\Api\Admin\ChildController;
+use App\Http\Controllers\Api\Admin\GuardianController;
 use App\Http\Controllers\Api\Admin\RoleController;
-use App\Http\Controllers\Api\Admin\SchedulingController;
 use App\Http\Controllers\Api\Admin\SpecializationController;
+use App\Http\Controllers\Api\Admin\Milestone\DomainController as MilestoneDomainController;
+use App\Http\Controllers\Api\Admin\Milestone\ItemController as MilestoneItemController;
+use App\Http\Controllers\Api\Admin\RecommendationController;
+use App\Http\Controllers\Api\Admin\AppointmentController;
+use App\Http\Controllers\Api\Admin\AppointmentRequestController;
+use App\Http\Controllers\Api\Admin\BookingSettingsController;
+use App\Http\Controllers\Api\Admin\ConsultantController;
+use App\Http\Controllers\Api\Admin\ConsultationRequestController;
 use App\Http\Controllers\Api\Admin\UserController;
+use App\Http\Controllers\Api\Admin\WorkingHoursController;
+use App\Http\Controllers\Api\Admin\VisitorRequestController;
 use App\Http\Controllers\Api\Auth\AuthController;
 use App\Http\Controllers\Api\Auth\ParentAuthController;
+use App\Http\Controllers\Api\NotificationController;
+use App\Http\Controllers\Api\Portal\MyAppointmentController;
+use App\Http\Controllers\Api\Portal\MyChildController;
+use App\Http\Controllers\Api\Portal\MyConsultationRequestController;
+use App\Http\Controllers\Api\Public\VisitorRequestFormController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -18,7 +31,7 @@ use Illuminate\Support\Facades\Route;
 */
 
 // ---- Public ------------------------------------------------------------------
-Route::post('/booking-requests', [FamilyController::class, 'storeBookingRequest'])->middleware('throttle:5,1');
+Route::post('/visitor-requests', [VisitorRequestFormController::class, 'store'])->middleware('throttle:5,1');
 
 // ---- Auth --------------------------------------------------------------------
 Route::prefix('auth')->group(function () {
@@ -39,11 +52,36 @@ Route::prefix('auth')->group(function () {
 
 // ---- Me (signed in) ----------------------------------------------------------
 Route::middleware(['auth:sanctum', 'active'])->prefix('me')->group(function () {
-    //
+    // Parent portal: own children only
+    Route::middleware('user.type:parent')->scopeBindings()->group(function () {
+        Route::get('/children', [MyChildController::class, 'index']);
+        Route::post('/children', [MyChildController::class, 'store']);
+        Route::get('/children/{child}', [MyChildController::class, 'show'])->whereNumber('child');
+        Route::patch('/children/{child}', [MyChildController::class, 'update'])->whereNumber('child');
+        Route::post('/children/{child}/attachments', [MyChildController::class, 'storeAttachment'])->whereNumber('child');
+        Route::get('/children/{child}/attachments/{attachment}', [MyChildController::class, 'downloadAttachment'])->whereNumber(['child', 'attachment']);
+        Route::post('/children/{child}/consultation-requests', [MyConsultationRequestController::class, 'store'])->whereNumber('child');
+        Route::get('/consultation-requests', [MyConsultationRequestController::class, 'index']);
+        Route::get('/consultation-requests/{consultationRequest}', [MyConsultationRequestController::class, 'show'])->whereNumber('consultationRequest');
+        Route::post('/consultation-requests/{consultationRequest}/appointment', [MyAppointmentController::class, 'book'])->whereNumber('consultationRequest');
+        Route::post('/consultation-requests/{consultationRequest}/custom-time', [MyAppointmentController::class, 'customTime'])->whereNumber('consultationRequest');
+
+        // Booking
+        Route::get('/appointment-slots', [MyAppointmentController::class, 'slots']);
+        Route::get('/appointments', [MyAppointmentController::class, 'index']);
+        Route::get('/appointments/{appointment}', [MyAppointmentController::class, 'show'])->whereNumber('appointment');
+        Route::patch('/appointments/{appointment}', [MyAppointmentController::class, 'reschedule'])->whereNumber('appointment');
+        Route::post('/appointments/{appointment}/cancel', [MyAppointmentController::class, 'cancel'])->whereNumber('appointment');
+    });
+
+    // Notifications (any signed-in user)
+    Route::get('/notifications', [NotificationController::class, 'index']);
+    Route::post('/notifications/read-all', [NotificationController::class, 'readAll']);
+    Route::post('/notifications/{id}/read', [NotificationController::class, 'read'])->whereUuid('id');
 });
 
 // ---- Admin -------------------------------------------------------------------
-Route::middleware(['auth:sanctum', 'active', 'user.type:admin,employee'])->prefix('admin')->group(function () {
+Route::middleware(['auth:sanctum', 'active', 'user.type:employee'])->prefix('admin')->group(function () {
     // Users
     Route::get('/users', [UserController::class, 'index'])->middleware('permission:users.index');
     Route::post('/users', [UserController::class, 'store'])->middleware('permission:users.create');
@@ -70,146 +108,83 @@ Route::middleware(['auth:sanctum', 'active', 'user.type:admin,employee'])->prefi
     Route::patch('/specializations/{specialization}', [SpecializationController::class, 'update'])->whereNumber('specialization')->middleware('permission:specializations.update');
     Route::delete('/specializations/{specialization}', [SpecializationController::class, 'destroy'])->whereNumber('specialization')->middleware('permission:specializations.delete');
 
-    // Organization
-    Route::get('/departments/options', [OrganizationController::class, 'departmentOptions']);
-    Route::get('/departments', [OrganizationController::class, 'departments'])->middleware('permission:departments.index');
-    Route::post('/departments', [OrganizationController::class, 'storeDepartment'])->middleware('permission:departments.create');
-    Route::get('/departments/{department}', [OrganizationController::class, 'department'])->whereNumber('department')->middleware('permission:departments.show');
-    Route::patch('/departments/{department}', [OrganizationController::class, 'updateDepartment'])->whereNumber('department')->middleware('permission:departments.update');
-    Route::delete('/departments/{department}', [OrganizationController::class, 'destroyDepartment'])->whereNumber('department')->middleware('permission:departments.delete');
+    // Guardians (parent accounts)
+    Route::get('/guardians/options', [GuardianController::class, 'options']);
+    Route::get('/guardians', [GuardianController::class, 'index'])->middleware('permission:guardians.index');
+    Route::post('/guardians', [GuardianController::class, 'store'])->middleware('permission:guardians.create');
+    Route::get('/guardians/{guardian}', [GuardianController::class, 'show'])->whereNumber('guardian')->middleware('permission:guardians.show');
+    Route::patch('/guardians/{guardian}', [GuardianController::class, 'update'])->whereNumber('guardian')->middleware('permission:guardians.update');
+    Route::delete('/guardians/{guardian}', [GuardianController::class, 'destroy'])->whereNumber('guardian')->middleware('permission:guardians.delete');
 
-    Route::get('/positions/options', [OrganizationController::class, 'positionOptions']);
-    Route::get('/positions', [OrganizationController::class, 'positions'])->middleware('permission:positions.index');
-    Route::post('/positions', [OrganizationController::class, 'storePosition'])->middleware('permission:positions.create');
-    Route::get('/positions/{position}', [OrganizationController::class, 'position'])->whereNumber('position')->middleware('permission:positions.show');
-    Route::patch('/positions/{position}', [OrganizationController::class, 'updatePosition'])->whereNumber('position')->middleware('permission:positions.update');
-    Route::delete('/positions/{position}', [OrganizationController::class, 'destroyPosition'])->whereNumber('position')->middleware('permission:positions.delete');
+    // Consultation requests
+    Route::get('/consultation-requests', [ConsultationRequestController::class, 'index'])->middleware('permission:consultation_requests.index');
+    Route::get('/consultation-requests/{consultationRequest}', [ConsultationRequestController::class, 'show'])->whereNumber('consultationRequest')->middleware('permission:consultation_requests.show');
+    Route::post('/consultation-requests/{consultationRequest}/review', [ConsultationRequestController::class, 'review'])->whereNumber('consultationRequest')->middleware('permission:consultation_requests.review');
 
-    Route::get('/shifts/options', [OrganizationController::class, 'shiftOptions']);
-    Route::get('/shifts', [OrganizationController::class, 'shifts'])->middleware('permission:shifts.index');
-    Route::post('/shifts', [OrganizationController::class, 'storeShift'])->middleware('permission:shifts.create');
-    Route::get('/shifts/{shift}', [OrganizationController::class, 'shift'])->whereNumber('shift')->middleware('permission:shifts.show');
-    Route::patch('/shifts/{shift}', [OrganizationController::class, 'updateShift'])->whereNumber('shift')->middleware('permission:shifts.update');
-    Route::delete('/shifts/{shift}', [OrganizationController::class, 'destroyShift'])->whereNumber('shift')->middleware('permission:shifts.delete');
+    // Appointments
+    Route::get('/consultants/options', [ConsultantController::class, 'options']);
+    Route::get('/booking-settings', [BookingSettingsController::class, 'show']);
+    Route::put('/booking-settings', [BookingSettingsController::class, 'update'])->middleware('permission:booking_settings.update');
+    Route::get('/appointments', [AppointmentController::class, 'index'])->middleware('permission:appointments.index');
+    Route::get('/appointments/slots', [AppointmentController::class, 'slots'])->middleware('permission:appointments.update|appointment_requests.schedule');
+    Route::get('/appointments/{appointment}', [AppointmentController::class, 'show'])->whereNumber('appointment')->middleware('permission:appointments.show');
+    Route::post('/appointments/{appointment}/reschedule', [AppointmentController::class, 'reschedule'])->whereNumber('appointment')->middleware('permission:appointments.update');
+    Route::post('/appointments/{appointment}/postpone', [AppointmentController::class, 'postpone'])->whereNumber('appointment')->middleware('permission:appointments.update');
+    Route::post('/appointments/{appointment}/cancel', [AppointmentController::class, 'cancel'])->whereNumber('appointment')->middleware('permission:appointments.update')->name('admin.appointments.cancel');
+    Route::post('/appointments/{appointment}/missed', [AppointmentController::class, 'missed'])->whereNumber('appointment')->middleware('permission:appointments.update');
+    Route::post('/appointments/{appointment}/payment', [AppointmentController::class, 'payment'])->whereNumber('appointment')->middleware('permission:appointments.payment');
 
-    Route::get('/employees/options', [OrganizationController::class, 'employeeOptions']);
-    Route::get('/employees', [OrganizationController::class, 'employees'])->middleware('permission:employees.index');
-    Route::post('/employees', [OrganizationController::class, 'storeEmployee'])->middleware('permission:employees.create');
-    Route::get('/employees/{employee}', [OrganizationController::class, 'employee'])->whereNumber('employee')->middleware('permission:employees.show');
-    Route::patch('/employees/{employee}', [OrganizationController::class, 'updateEmployee'])->whereNumber('employee')->middleware('permission:employees.update');
-    Route::delete('/employees/{employee}', [OrganizationController::class, 'destroyEmployee'])->whereNumber('employee')->middleware('permission:employees.delete');
+    // Custom-time requests (scheduling also needs the working-hours permission)
+    Route::get('/appointment-requests', [AppointmentRequestController::class, 'index'])->middleware('permission:appointment_requests.index');
+    Route::get('/appointment-requests/{appointmentRequest}', [AppointmentRequestController::class, 'show'])->whereNumber('appointmentRequest')->middleware('permission:appointment_requests.show');
+    Route::post('/appointment-requests/{appointmentRequest}/schedule', [AppointmentRequestController::class, 'schedule'])->whereNumber('appointmentRequest')
+        ->middleware(['permission:appointment_requests.schedule', 'permission:working_hours.update'])->name('admin.appointment-requests.schedule');
 
-    // Families
-    Route::get('/guardians/options', [FamilyController::class, 'guardianOptions'])->middleware('permission:children.create');
-    Route::get('/guardians', [FamilyController::class, 'guardians'])->middleware('permission:guardians.index');
-    Route::post('/guardians', [FamilyController::class, 'storeGuardian'])->middleware('permission:guardians.create');
-    Route::get('/guardians/{guardian}', [FamilyController::class, 'guardian'])->whereNumber('guardian')->middleware('permission:guardians.show');
-    Route::patch('/guardians/{guardian}', [FamilyController::class, 'updateGuardian'])->whereNumber('guardian')->middleware('permission:guardians.update');
-    Route::delete('/guardians/{guardian}', [FamilyController::class, 'destroyGuardian'])->whereNumber('guardian')->middleware('permission:guardians.delete');
+    // Working hours of consultants
+    Route::get('/working-hours', [WorkingHoursController::class, 'index'])->middleware('permission:working_hours.index');
+    Route::get('/working-hours/{consultant}', [WorkingHoursController::class, 'show'])->whereNumber('consultant')->middleware('permission:working_hours.show');
+    Route::put('/working-hours/{consultant}', [WorkingHoursController::class, 'update'])->whereNumber('consultant')->middleware('permission:working_hours.update');
+    Route::post('/working-hours/{consultant}/days-off', [WorkingHoursController::class, 'storeDayOff'])->whereNumber('consultant')->middleware('permission:working_hours.update');
+    Route::delete('/working-hours/{consultant}/days-off/{dayOff}', [WorkingHoursController::class, 'destroyDayOff'])->whereNumber(['consultant', 'dayOff'])->middleware('permission:working_hours.update');
 
-    Route::get('/children/options', [FamilyController::class, 'childOptions'])->middleware('permission:booking_requests.update|children.index|children.create|children.update|consultations.index|required_assessments.index|assessments.index|recommendations.index|reports.index|iep_plans.index');
-    Route::get('/children', [FamilyController::class, 'children'])->middleware('permission:children.index');
-    Route::post('/children', [FamilyController::class, 'storeChild'])->middleware('permission:children.create');
-    Route::get('/children/{child}', [FamilyController::class, 'child'])->whereNumber('child')->middleware('permission:children.show');
-    Route::patch('/children/{child}', [FamilyController::class, 'updateChild'])->whereNumber('child')->middleware('permission:children.update');
-    Route::delete('/children/{child}', [FamilyController::class, 'destroyChild'])->whereNumber('child')->middleware('permission:children.delete');
+    // Recommendation bank
+    Route::get('/recommendations/options', [RecommendationController::class, 'options']);
+    Route::get('/recommendations', [RecommendationController::class, 'index'])->middleware('permission:recommendations.index');
+    Route::post('/recommendations', [RecommendationController::class, 'store'])->middleware('permission:recommendations.create');
+    Route::get('/recommendations/{recommendation}', [RecommendationController::class, 'show'])->whereNumber('recommendation')->middleware('permission:recommendations.show');
+    Route::patch('/recommendations/{recommendation}', [RecommendationController::class, 'update'])->whereNumber('recommendation')->middleware('permission:recommendations.update');
+    Route::delete('/recommendations/{recommendation}', [RecommendationController::class, 'destroy'])->whereNumber('recommendation')->middleware('permission:recommendations.delete');
 
-    Route::get('/booking-requests', [FamilyController::class, 'bookingRequests'])->middleware('permission:booking_requests.index');
-    Route::get('/booking-requests/{bookingRequest}', [FamilyController::class, 'bookingRequest'])->whereNumber('bookingRequest')->middleware('permission:booking_requests.show');
-    Route::patch('/booking-requests/{bookingRequest}', [FamilyController::class, 'updateBookingRequest'])->whereNumber('bookingRequest')->middleware('permission:booking_requests.update');
-    Route::delete('/booking-requests/{bookingRequest}', [FamilyController::class, 'destroyBookingRequest'])->whereNumber('bookingRequest')->middleware('permission:booking_requests.delete');
+    // Milestone bank: levels (fixed), domains, milestones
+    Route::prefix('milestone')->group(function () {
+        Route::get('/levels', [MilestoneItemController::class, 'levels'])->middleware('permission:milestone_bank.index');
+        Route::get('/domains', [MilestoneDomainController::class, 'index'])->middleware('permission:milestone_bank.index');
+        Route::post('/domains', [MilestoneDomainController::class, 'store'])->middleware('permission:milestone_bank.create');
+        Route::patch('/domains/{domain}', [MilestoneDomainController::class, 'update'])->whereNumber('domain')->middleware('permission:milestone_bank.update');
+        Route::delete('/domains/{domain}', [MilestoneDomainController::class, 'destroy'])->whereNumber('domain')->middleware('permission:milestone_bank.delete');
+        Route::get('/items', [MilestoneItemController::class, 'index'])->middleware('permission:milestone_bank.index');
+        Route::post('/items', [MilestoneItemController::class, 'store'])->middleware('permission:milestone_bank.create');
+        Route::get('/items/{item}', [MilestoneItemController::class, 'show'])->whereNumber('item')->middleware('permission:milestone_bank.show');
+        Route::patch('/items/{item}', [MilestoneItemController::class, 'update'])->whereNumber('item')->middleware('permission:milestone_bank.update');
+        Route::delete('/items/{item}', [MilestoneItemController::class, 'destroy'])->whereNumber('item')->middleware('permission:milestone_bank.delete');
+    });
 
-    // Scheduling
-    Route::get('/working-hours', [SchedulingController::class, 'workingHours'])->middleware('permission:working_hours.index');
-    Route::post('/working-hours', [SchedulingController::class, 'storeWorkingHour'])->middleware('permission:working_hours.create');
-    Route::get('/working-hours/{workingHour}', [SchedulingController::class, 'workingHour'])->whereNumber('workingHour')->middleware('permission:working_hours.show');
-    Route::patch('/working-hours/{workingHour}', [SchedulingController::class, 'updateWorkingHour'])->whereNumber('workingHour')->middleware('permission:working_hours.update');
-    Route::delete('/working-hours/{workingHour}', [SchedulingController::class, 'destroyWorkingHour'])->whereNumber('workingHour')->middleware('permission:working_hours.delete');
+    // Visitor requests (طلبات التقييم)
+    Route::get('/visitor-requests', [VisitorRequestController::class, 'index'])->middleware('permission:visitor_requests.index');
+    Route::get('/visitor-requests/{visitorRequest}', [VisitorRequestController::class, 'show'])->whereNumber('visitorRequest')->middleware('permission:visitor_requests.show');
+    Route::patch('/visitor-requests/{visitorRequest}/contact', [VisitorRequestController::class, 'contact'])->whereNumber('visitorRequest')->middleware('permission:visitor_requests.update');
+    Route::delete('/visitor-requests/{visitorRequest}', [VisitorRequestController::class, 'destroy'])->whereNumber('visitorRequest')->middleware('permission:visitor_requests.delete');
 
-    Route::get('/holidays', [SchedulingController::class, 'holidays'])->middleware('permission:holidays.index');
-    Route::post('/holidays', [SchedulingController::class, 'storeHoliday'])->middleware('permission:holidays.create');
-    Route::get('/holidays/{holiday}', [SchedulingController::class, 'holiday'])->whereNumber('holiday')->middleware('permission:holidays.show');
-    Route::patch('/holidays/{holiday}', [SchedulingController::class, 'updateHoliday'])->whereNumber('holiday')->middleware('permission:holidays.update');
-    Route::delete('/holidays/{holiday}', [SchedulingController::class, 'destroyHoliday'])->whereNumber('holiday')->middleware('permission:holidays.delete');
-
-    Route::get('/rooms/options', [SchedulingController::class, 'roomOptions'])->middleware('permission:availability_slots.create|availability_slots.update');
-    Route::get('/rooms', [SchedulingController::class, 'rooms'])->middleware('permission:rooms.index');
-    Route::post('/rooms', [SchedulingController::class, 'storeRoom'])->middleware('permission:rooms.create');
-    Route::get('/rooms/{room}', [SchedulingController::class, 'room'])->whereNumber('room')->middleware('permission:rooms.show');
-    Route::patch('/rooms/{room}', [SchedulingController::class, 'updateRoom'])->whereNumber('room')->middleware('permission:rooms.update');
-    Route::delete('/rooms/{room}', [SchedulingController::class, 'destroyRoom'])->whereNumber('room')->middleware('permission:rooms.delete');
-
-    Route::get('/programs/options', [SchedulingController::class, 'programOptions'])->middleware('permission:services.create|services.update');
-    Route::get('/programs', [SchedulingController::class, 'programs'])->middleware('permission:programs.index');
-    Route::post('/programs', [SchedulingController::class, 'storeProgram'])->middleware('permission:programs.create');
-    Route::get('/programs/{program}', [SchedulingController::class, 'program'])->whereNumber('program')->middleware('permission:programs.show');
-    Route::patch('/programs/{program}', [SchedulingController::class, 'updateProgram'])->whereNumber('program')->middleware('permission:programs.update');
-    Route::delete('/programs/{program}', [SchedulingController::class, 'destroyProgram'])->whereNumber('program')->middleware('permission:programs.delete');
-
-    Route::get('/services/options', [SchedulingController::class, 'serviceOptions'])->middleware('permission:bookings.create|bookings.update');
-    Route::get('/services', [SchedulingController::class, 'services'])->middleware('permission:services.index');
-    Route::post('/services', [SchedulingController::class, 'storeService'])->middleware('permission:services.create');
-    Route::get('/services/{service}', [SchedulingController::class, 'service'])->whereNumber('service')->middleware('permission:services.show');
-    Route::patch('/services/{service}', [SchedulingController::class, 'updateService'])->whereNumber('service')->middleware('permission:services.update');
-    Route::delete('/services/{service}', [SchedulingController::class, 'destroyService'])->whereNumber('service')->middleware('permission:services.delete');
-
-    Route::get('/availability-slots/options', [SchedulingController::class, 'availabilitySlotOptions'])->middleware('permission:bookings.create|bookings.update');
-    Route::get('/availability-slots', [SchedulingController::class, 'availabilitySlots'])->middleware('permission:availability_slots.index');
-    Route::post('/availability-slots', [SchedulingController::class, 'storeAvailabilitySlot'])->middleware('permission:availability_slots.create');
-    Route::get('/availability-slots/{availabilitySlot}', [SchedulingController::class, 'availabilitySlot'])->whereNumber('availabilitySlot')->middleware('permission:availability_slots.show');
-    Route::patch('/availability-slots/{availabilitySlot}', [SchedulingController::class, 'updateAvailabilitySlot'])->whereNumber('availabilitySlot')->middleware('permission:availability_slots.update');
-    Route::delete('/availability-slots/{availabilitySlot}', [SchedulingController::class, 'destroyAvailabilitySlot'])->whereNumber('availabilitySlot')->middleware('permission:availability_slots.delete');
-
-    Route::get('/booking-options/children', [SchedulingController::class, 'bookingChildOptions'])->middleware('permission:bookings.create|bookings.update');
-    Route::get('/booking-options/guardians', [SchedulingController::class, 'bookingGuardianOptions'])->middleware('permission:bookings.create|bookings.update');
-    Route::get('/bookings', [SchedulingController::class, 'bookings'])->middleware('permission:bookings.index');
-    Route::post('/bookings', [SchedulingController::class, 'storeBooking'])->middleware('permission:bookings.create');
-    Route::get('/bookings/{booking}', [SchedulingController::class, 'booking'])->whereNumber('booking')->middleware('permission:bookings.show');
-    Route::patch('/bookings/{booking}', [SchedulingController::class, 'updateBooking'])->whereNumber('booking')->middleware('permission:bookings.update');
-    Route::delete('/bookings/{booking}', [SchedulingController::class, 'destroyBooking'])->whereNumber('booking')->middleware('permission:bookings.delete');
-
-    // Clinical workflow and editable assessment banks.
-    Route::prefix('clinical')->controller(ClinicalController::class)->group(function () {
-        Route::get('/{resource}/options', 'options')->whereIn('resource', [
-            'assessment_tools', 'assessment_age_groups', 'assessment_domains', 'assessment_goals',
-            'assessment_items', 'assessment_score_options', 'consultations', 'required_assessments',
-            'assessments', 'recommendations', 'reports', 'iep_plans', 'iep_goals',
-        ]);
-        Route::get('/assessments/{record}/workspace', 'assessmentWorkspace')->whereNumber('record');
-        Route::put('/assessments/{record}/results', 'saveResults')->whereNumber('record');
-        Route::post('/iep_plans/{record}/generate-goals', 'generatePlanGoals')->whereNumber('record');
-        Route::post('/{resource}/{record}/{action}', 'transition')
-            ->whereIn('resource', ['assessments', 'recommendations', 'reports', 'iep_plans'])
-            ->whereIn('action', ['submit', 'approve', 'publish'])
-            ->whereNumber('record');
-        Route::get('/{resource}', 'index')->whereIn('resource', [
-            'assessment_tools', 'assessment_age_groups', 'assessment_domains', 'assessment_goals',
-            'assessment_items', 'assessment_score_options', 'consultations', 'required_assessments',
-            'assessments', 'recommendations', 'reports', 'iep_plans', 'iep_goals',
-        ]);
-        Route::post('/{resource}', 'store')->whereIn('resource', [
-            'assessment_tools', 'assessment_age_groups', 'assessment_domains', 'assessment_goals',
-            'assessment_items', 'assessment_score_options', 'consultations', 'required_assessments',
-            'assessments', 'recommendations', 'reports', 'iep_plans', 'iep_goals',
-        ]);
-        Route::get('/{resource}/{record}', 'show')
-            ->whereIn('resource', [
-                'assessment_tools', 'assessment_age_groups', 'assessment_domains', 'assessment_goals',
-                'assessment_items', 'assessment_score_options', 'consultations', 'required_assessments',
-                'assessments', 'recommendations', 'reports', 'iep_plans', 'iep_goals',
-            ])->whereNumber('record');
-        Route::patch('/{resource}/{record}', 'update')
-            ->whereIn('resource', [
-                'assessment_tools', 'assessment_age_groups', 'assessment_domains', 'assessment_goals',
-                'assessment_items', 'assessment_score_options', 'consultations', 'required_assessments',
-                'assessments', 'recommendations', 'reports', 'iep_plans', 'iep_goals',
-            ])->whereNumber('record');
-        Route::delete('/{resource}/{record}', 'destroy')
-            ->whereIn('resource', [
-                'assessment_tools', 'assessment_age_groups', 'assessment_domains', 'assessment_goals',
-                'assessment_items', 'assessment_score_options', 'consultations', 'required_assessments',
-                'assessments', 'recommendations', 'reports', 'iep_plans', 'iep_goals',
-            ])->whereNumber('record');
+    // Children and their attachments
+    Route::get('/children', [ChildController::class, 'index'])->middleware('permission:children.index');
+    Route::post('/children', [ChildController::class, 'store'])->middleware('permission:children.create');
+    Route::get('/children/{child}', [ChildController::class, 'show'])->whereNumber('child')->middleware('permission:children.show');
+    Route::patch('/children/{child}', [ChildController::class, 'update'])->whereNumber('child')->middleware('permission:children.update');
+    Route::delete('/children/{child}', [ChildController::class, 'destroy'])->whereNumber('child')->middleware('permission:children.delete');
+    Route::scopeBindings()->group(function () {
+        Route::post('/children/{child}/attachments', [ChildController::class, 'storeAttachment'])->whereNumber('child')->middleware('permission:children.update');
+        Route::get('/children/{child}/attachments/{attachment}', [ChildController::class, 'downloadAttachment'])->whereNumber(['child', 'attachment'])->middleware('permission:children.show');
+        Route::delete('/children/{child}/attachments/{attachment}', [ChildController::class, 'destroyAttachment'])->whereNumber(['child', 'attachment'])->middleware('permission:children.update');
     });
 });
 

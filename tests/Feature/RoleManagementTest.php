@@ -32,7 +32,7 @@ class RoleManagementTest extends TestCase
 
     private function role(string $name = 'reception', array $permissions = []): Role
     {
-        $role = Role::create(['name' => $name, 'guard_name' => 'web', 'display_name' => ['ar' => 'الاستقبال', 'en' => 'Reception']]);
+        $role = Role::create(['name' => $name, 'guard_name' => 'web']);
         $role->syncPermissions($permissions);
 
         return $role;
@@ -43,15 +43,13 @@ class RoleManagementTest extends TestCase
         $this->actor();
 
         $this->postJson(self::URL, [
-            'name' => 'reception',
-            'display_name' => ['ar' => 'الاستقبال', 'en' => 'Reception'],
+            'name' => 'الاستقبال',
             'description' => 'Front desk',
             'permissions' => ['users.index', 'users.show'],
         ])
             ->assertCreated()
-            ->assertJsonPath('data.name', 'reception')
-            ->assertJsonPath('data.display_name', 'Reception')
-            ->assertJsonPath('data.display_name_translations.ar', 'الاستقبال')
+            ->assertJsonPath('data.name', 'الاستقبال')
+            ->assertJsonPath('data.description', 'Front desk')
             ->assertJsonPath('data.is_system', false)
             ->assertJsonPath('data.permissions', ['users.index', 'users.show'])
             ->assertJsonPath('data.permissions_count', 2);
@@ -61,10 +59,11 @@ class RoleManagementTest extends TestCase
     {
         $this->actor();
 
-        $res = $this->postJson(self::URL, ['name' => 'Bad Name', 'display_name' => ['en' => 'x'], 'permissions' => ['nope.index']])
+        $this->role('الاستقبال');
+        $res = $this->postJson(self::URL, ['name' => 'الاستقبال', 'permissions' => ['nope.index']])
             ->assertStatus(422);
 
-        foreach (['name', 'display_name.ar', 'permissions.0'] as $field) {
+        foreach (['name', 'permissions.0'] as $field) {
             $this->assertArrayHasKey($field, $res->json('errors'));
         }
     }
@@ -73,7 +72,7 @@ class RoleManagementTest extends TestCase
     {
         $this->actor(['roles.create', 'users.index']);
 
-        $this->postJson(self::URL, ['name' => 'x', 'display_name' => ['ar' => 'س'], 'permissions' => ['users.index', 'users.delete']])
+        $this->postJson(self::URL, ['name' => 'س', 'permissions' => ['users.index', 'users.delete']])
             ->assertForbidden()
             ->assertJsonPath('reason', 'permissions_not_owned')
             ->assertJsonPath('data.permissions', ['users.delete']);
@@ -133,6 +132,7 @@ class RoleManagementTest extends TestCase
 
         $names = collect($this->getJson(self::URL.'/options')->assertOk()->json('data'))->pluck('name');
         $this->assertNotContains(Role::SUPER_ADMIN, $names);
+        $this->assertNotContains(__('messages.roles.super_admin_label'), $names);
         $this->assertContains('reception', $names);
     }
 

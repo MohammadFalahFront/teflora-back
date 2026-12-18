@@ -10,7 +10,7 @@ use Spatie\Permission\PermissionRegistrar;
 
 /**
  * Creates every permission listed in PermissionRegistry and the super_admin role.
- * Safe to re-run after adding a module.
+ * Safe to re-run after adding or removing a module.
  */
 class RolePermissionSeeder extends Seeder
 {
@@ -27,10 +27,13 @@ class RolePermissionSeeder extends Seeder
             }
         }
 
+        // Permissions of modules that left the registry are removed (and so leave every role).
+        Permission::where('guard_name', 'web')->whereNotIn('name', PermissionRegistry::names())->delete();
+
         // Super admin holds everything; other roles are built from the dashboard.
         Role::updateOrCreate(
             ['name' => Role::SUPER_ADMIN, 'guard_name' => 'web'],
-            ['display_name' => ['ar' => 'مدير النظام', 'en' => 'Super admin'], 'is_system' => true],
+            ['is_system' => true],
         )->syncPermissions(PermissionRegistry::names());
 
         app(PermissionRegistrar::class)->forgetCachedPermissions();

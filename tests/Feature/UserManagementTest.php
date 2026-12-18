@@ -3,7 +3,9 @@
 namespace Tests\Feature;
 
 use App\Enums\UserStatus;
+use App\Models\Permission;
 use App\Models\Role;
+use App\Models\Specialization;
 use App\Models\User;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -22,7 +24,7 @@ class UserManagementTest extends TestCase
     {
         parent::setUp();
         $this->seed(RolePermissionSeeder::class);
-        $this->editor = Role::create(['name' => 'editor', 'guard_name' => 'web', 'display_name' => ['ar' => 'محرر', 'en' => 'Editor']]);
+        $this->editor = Role::create(['name' => 'editor', 'guard_name' => 'web']);
     }
 
     /** Super admin by default, or a staff member holding just $permissions. */
@@ -48,13 +50,13 @@ class UserManagementTest extends TestCase
         ];
     }
 
-    public function test_create_admin_account(): void
+    public function test_create_employee_account(): void
     {
         $this->actor();
 
         $this->postJson(self::URL, $this->payload(['type' => 'parent']))
             ->assertCreated()
-            ->assertJsonPath('data.type', 'admin') // the payload cannot choose the type
+            ->assertJsonPath('data.type', 'employee') // the payload cannot choose the type
             ->assertJsonPath('data.status', 'active')
             ->assertJsonPath('data.roles.0.name', 'editor')
             ->assertJsonMissingPath('data.password');
@@ -126,6 +128,45 @@ class UserManagementTest extends TestCase
             ->assertJsonPath('data.name', 'New Name');
 
         $this->assertSame(0, $user->tokens()->count());
+    }
+
+    public function test_employee_specialization_is_saved_and_shown(): void
+    {
+        $this->actor();
+        $speech = Specialization::factory()->create();
+
+        $id = $this->postJson(self::URL, $this->payload(['specialization_id' => $speech->id]))
+            ->assertCreated()
+            ->assertJsonPath('data.specialization.id', $speech->id)
+            ->json('data.id');
+
+        $this->patchJson(self::URL."/{$id}", ['specialization_id' => null])
+            ->assertOk()
+            ->assertJsonPath('data.specialization', null);
+
+        $this->postJson(self::URL, $this->payload(['email' => 'x@teflora.test', 'phone' => null, 'specialization_id' => 9999]))
+            ->assertStatus(422)
+            ->assertJsonStructure(['errors' => ['specialization_id']]);
+    }
+
+    public function test_parents_cannot_get_a_specialization(): void
+    {
+        $this->actor();
+        $parent = User::factory()->parent()->create();
+
+        $this->patchJson(self::URL."/{$parent->id}", ['specialization_id' => Specialization::factory()->create()->id])
+            ->assertStatus(422)
+            ->assertJsonPath('reason', 'roles_not_allowed');
+    }
+
+    public function test_seeder_removes_permissions_of_dropped_modules(): void
+    {
+        Permission::create(['name' => 'iep_plans.index', 'guard_name' => 'web', 'group' => 'iep_plans', 'display_name' => ['ar' => 'x', 'en' => 'x']]);
+
+        $this->seed(RolePermissionSeeder::class);
+
+        $this->assertFalse(Permission::where('name', 'iep_plans.index')->exists());
+        $this->assertTrue(Permission::where('name', 'users.index')->exists());
     }
 
     public function test_parents_cannot_get_roles(): void

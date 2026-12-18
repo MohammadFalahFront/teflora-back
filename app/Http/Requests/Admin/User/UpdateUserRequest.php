@@ -26,6 +26,8 @@ class UpdateUserRequest extends FormRequest
             'password' => ['sometimes', 'string', Password::min(8), 'confirmed'],
             'status' => ['sometimes', Rule::enum(UserStatus::class)],
             'locale' => ['sometimes', Rule::in(['ar', 'en'])],
+            'specialization_id' => ['sometimes', 'nullable', 'integer', Rule::exists('specializations', 'id')],
+            'is_consultant' => ['sometimes', 'boolean'],
             'roles' => ['sometimes', 'array', 'min:1'],
             'roles.*' => ['integer', 'distinct', Rule::exists('roles', 'id')],
         ];

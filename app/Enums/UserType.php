@@ -5,13 +5,12 @@ namespace App\Enums;
 /** users.type — who the account belongs to. */
 enum UserType: string
 {
-    case Admin = 'admin';
     case Employee = 'employee';
     case Parent = 'parent';
 
-    /** Staff accounts can hold roles and enter the admin area. */
+    /** Staff accounts can hold roles and enter the admin area (what they may do comes from their roles). */
     public function isStaff(): bool
     {
-        return $this !== self::Parent;
+        return $this === self::Employee;
     }
 }

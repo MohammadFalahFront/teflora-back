@@ -32,8 +32,8 @@ class AuthTest extends TestCase
             ->assertJsonPath('message', 'Signed in successfully')
             ->assertJsonPath('data.token_type', 'Bearer')
             ->assertJsonPath('data.user.email', 'admin@teflora.test')
-            ->assertJsonPath('data.user.type', 'admin')
-            ->assertJsonPath('data.user.roles.0.name', Role::SUPER_ADMIN);
+            ->assertJsonPath('data.user.type', 'employee')
+            ->assertJsonPath('data.user.roles.0.is_system', true);
 
         $this->assertNotEmpty($res->json('data.token'));
         $this->assertContains('users.create', $res->json('data.user.permissions'));

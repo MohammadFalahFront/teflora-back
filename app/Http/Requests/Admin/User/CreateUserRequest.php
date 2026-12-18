@@ -7,7 +7,7 @@ use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
 
-/** Creates an ADMIN account (the type is set by the service, never by the payload). */
+/** Creates a staff (EMPLOYEE) account (the type is set by the service, never by the payload). */
 class CreateUserRequest extends FormRequest
 {
     public function authorize(): bool
@@ -24,6 +24,8 @@ class CreateUserRequest extends FormRequest
             'password' => ['required', 'string', Password::min(8), 'confirmed'],
             'status' => ['sometimes', Rule::enum(UserStatus::class)],
             'locale' => ['sometimes', Rule::in(['ar', 'en'])],
+            'specialization_id' => ['nullable', 'integer', Rule::exists('specializations', 'id')],
+            'is_consultant' => ['sometimes', 'boolean'],
             'roles' => ['required', 'array', 'min:1'],
             'roles.*' => ['integer', 'distinct', Rule::exists('roles', 'id')],
         ];

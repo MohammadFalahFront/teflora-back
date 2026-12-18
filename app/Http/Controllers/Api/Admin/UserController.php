@@ -29,7 +29,7 @@ class UserController extends Controller
 
     public function store(CreateUserRequest $request): JsonResponse
     {
-        return ApiResponse::created(new UserResource($this->service->createAdmin($request->validated(), $request->user())));
+        return ApiResponse::created(new UserResource($this->service->createEmployee($request->validated(), $request->user())));
     }
 
     public function update(UpdateUserRequest $request, User $user): JsonResponse

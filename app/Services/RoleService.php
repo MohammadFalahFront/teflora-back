@@ -25,7 +25,7 @@ class RoleService extends BaseService
 
     protected array $withCount = ['users', 'permissions'];
 
-    protected array $searchable = ['name', 'display_name'];
+    protected array $searchable = ['name', 'description'];
 
     /** Roles a staff form can offer (super_admin only to a super admin). */
     public function options(User $actor): Collection

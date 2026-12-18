@@ -12,8 +12,7 @@ class RoleResource extends BaseResource
     {
         return [
             'id' => $this->id,
-            'name' => $this->name,
-            ...$this->translated('display_name'),
+            'name' => $this->label(),
             'description' => $this->description,
             'is_system' => (bool) $this->is_system,
             'users_count' => $this->whenCounted('users'),

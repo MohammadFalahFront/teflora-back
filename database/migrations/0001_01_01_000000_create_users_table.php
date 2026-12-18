@@ -5,8 +5,8 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * users = every account that can sign in: admins, employees and parents (`type`).
- * Access is controlled by roles & permissions.
+ * users = every account that can sign in: employees (staff) and parents (`type`).
+ * What a staff account may do comes from its roles & permissions.
  */
 return new class extends Migration
 {
@@ -20,7 +20,7 @@ return new class extends Migration
             $table->timestamp('email_verified_at')->nullable();
             $table->timestamp('phone_verified_at')->nullable();
             $table->string('password');
-            // admin | employee | parent  (App\Enums\UserType)
+            // employee | parent  (App\Enums\UserType)
             $table->string('type', 20)->index();
             $table->string('avatar')->nullable();
             $table->string('locale', 5)->default('ar');

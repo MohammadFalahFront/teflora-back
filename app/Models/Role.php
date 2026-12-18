@@ -5,24 +5,24 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Spatie\Permission\Models\Role as SpatieRole;
 use Spatie\Permission\PermissionRegistrar;
-use Spatie\Translatable\HasTranslations;
 
 class Role extends SpatieRole
 {
-    use HasTranslations;
-
     public const SUPER_ADMIN = 'super_admin';
 
-    protected $fillable = ['name', 'guard_name', 'display_name', 'description', 'is_system'];
-
-    /** {"ar","en"} */
-    public array $translatable = ['display_name'];
+    protected $fillable = ['name', 'guard_name', 'description', 'is_system'];
 
     protected function casts(): array
     {
         return [
             'is_system' => 'boolean',
         ];
+    }
+
+    /** What people see: custom roles show their name; the system role a translated label. */
+    public function label(): string
+    {
+        return $this->name === self::SUPER_ADMIN ? __('messages.roles.super_admin_label') : $this->name;
     }
 
     /**

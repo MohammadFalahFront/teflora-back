@@ -19,7 +19,7 @@ class ParentRegisterRequest extends FormRequest
         return [
             'name' => ['required', 'string', 'max:100'],
             'email' => ['required', 'string', 'email', 'max:255', Rule::unique('users', 'email')],
-            'phone' => ['required', 'string', 'regex:/^[0-9+\s()\-]{7,20}$/', Rule::unique('users', 'phone')],
+            'phone' => ['nullable', 'string', 'regex:/^[0-9+\s()\-]{7,20}$/', Rule::unique('users', 'phone')],
             'password' => ['required', 'string', 'max:255', Password::min(8), 'confirmed'],
             'locale' => ['sometimes', Rule::in(['ar', 'en'])],
         ];
