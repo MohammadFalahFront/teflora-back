@@ -26,6 +26,7 @@ class CreateUserRequest extends FormRequest
             'locale' => ['sometimes', Rule::in(['ar', 'en'])],
             'specialization_id' => ['nullable', 'integer', Rule::exists('specializations', 'id')],
             'is_consultant' => ['sometimes', 'boolean'],
+            'is_specialist' => ['sometimes', 'boolean'],
             'roles' => ['required', 'array', 'min:1'],
             'roles.*' => ['integer', 'distinct', Rule::exists('roles', 'id')],
         ];

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\LogsActivity;
 use Database\Factories\SpecializationFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -12,6 +13,10 @@ use Spatie\Translatable\HasTranslations;
  */
 class Specialization extends Model
 {
+    use LogsActivity;
+
+    protected string $activityModule = 'specializations';
+
     /** @use HasFactory<SpecializationFactory> */
     use HasFactory, HasTranslations;
 

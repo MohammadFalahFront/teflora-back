@@ -12,6 +12,8 @@ class ConsultantResource extends BaseResource
     {
         return [
             'id' => $this->id,
+            'is_consultant' => (bool) $this->is_consultant,
+            'is_specialist' => (bool) $this->is_specialist,
             'name' => $this->name,
             'email' => $this->email,
             'phone' => $this->phone,

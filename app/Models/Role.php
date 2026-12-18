@@ -2,12 +2,17 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\LogsActivity;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Spatie\Permission\Models\Role as SpatieRole;
 use Spatie\Permission\PermissionRegistrar;
 
 class Role extends SpatieRole
 {
+    use LogsActivity;
+
+    protected string $activityModule = 'roles';
+
     public const SUPER_ADMIN = 'super_admin';
 
     protected $fillable = ['name', 'guard_name', 'description', 'is_system'];

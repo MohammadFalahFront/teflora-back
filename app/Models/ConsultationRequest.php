@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\LogsActivity;
 use App\Enums\AppointmentStatus;
 use App\Enums\ConsultationRequestStatus;
 use Illuminate\Database\Eloquent\Model;
@@ -12,6 +13,10 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 /** A parent's request for a consultation about one child, with what they noticed. */
 class ConsultationRequest extends Model
 {
+    use LogsActivity;
+
+    protected string $activityModule = 'consultation_requests';
+
     protected $fillable = [
         'reference', 'child_id', 'guardian_id', 'main_concern', 'noticed_since', 'previous_diagnosis',
         'expectations', 'status', 'review_note', 'reviewed_by', 'reviewed_at',

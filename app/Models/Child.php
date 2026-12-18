@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\LogsActivity;
 use App\Enums\Gender;
 use Database\Factories\ChildFactory;
 use Illuminate\Database\Eloquent\Builder;
@@ -14,6 +15,15 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 /** A child of the center. Exactly one guardian (a parent account). */
 class Child extends Model
 {
+    use LogsActivity;
+
+    protected string $activityModule = 'children';
+
+    public function activityLabel(): string
+    {
+        return $this->fullName();
+    }
+
     /** @use HasFactory<ChildFactory> */
     use HasFactory, SoftDeletes;
 
@@ -54,6 +64,21 @@ class Child extends Model
     public function appointments(): HasMany
     {
         return $this->hasMany(Appointment::class)->latest('starts_at');
+    }
+
+    public function assessments(): HasMany
+    {
+        return $this->hasMany(Assessment::class)->latest('starts_at');
+    }
+
+    public function consultations(): HasMany
+    {
+        return $this->hasMany(Consultation::class);
+    }
+
+    public function reports(): HasMany
+    {
+        return $this->hasMany(Report::class)->latest('id');
     }
 
     public function fullName(): string

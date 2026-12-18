@@ -2,6 +2,7 @@
 
 namespace Database\Seeders;
 
+use App\Support\ActivityLogger;
 use App\Models\Permission;
 use App\Models\Role;
 use App\Support\PermissionRegistry;
@@ -15,6 +16,12 @@ use Spatie\Permission\PermissionRegistrar;
 class RolePermissionSeeder extends Seeder
 {
     public function run(): void
+    {
+        // Setting up permissions is not an act of anyone's: it stays out of the activity log.
+        ActivityLogger::quietly(fn () => $this->seed());
+    }
+
+    private function seed(): void
     {
         app(PermissionRegistrar::class)->forgetCachedPermissions();
 

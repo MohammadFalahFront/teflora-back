@@ -2,12 +2,17 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\LogsActivity;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /** A parent found no suitable slot and asked for a time; staff assign a consultant and time. */
 class AppointmentRequest extends Model
 {
+    use LogsActivity;
+
+    protected string $activityModule = 'appointment_requests';
+
     public const PENDING = 'pending';
 
     public const SCHEDULED = 'scheduled';

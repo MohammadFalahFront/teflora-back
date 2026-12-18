@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Support\ActivityLogger;
 use App\Services\MilestoneImportService;
 use Illuminate\Console\Command;
 use InvalidArgumentException;
@@ -33,7 +34,8 @@ class ImportMilestone extends Command
         }
 
         try {
-            $report = $importer->import($data);
+            // The bank import is one setup step, not thousands of log lines.
+            $report = ActivityLogger::quietly(fn () => $importer->import($data));
         } catch (InvalidArgumentException $e) {
             $this->error($e->getMessage());
 

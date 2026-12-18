@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\LogsActivity;
 use App\Enums\UserStatus;
 use App\Enums\UserType;
 use Database\Factories\UserFactory;
@@ -17,6 +18,18 @@ use Spatie\Permission\Traits\HasRoles;
 
 class User extends Authenticatable implements HasLocalePreference
 {
+    use LogsActivity;
+
+    protected string $activityModule = 'users';
+
+    protected array $activityHidden = ['signature_path', 'avatar'];
+
+    /** A parent's account is logged under «أولياء الأمور». */
+    public function activityModule(): string
+    {
+        return $this->type === UserType::Parent ? 'guardians' : 'users';
+    }
+
     /** @use HasFactory<UserFactory> */
     use HasApiTokens, HasFactory, HasRoles, Notifiable, SoftDeletes;
 
@@ -31,7 +44,9 @@ class User extends Authenticatable implements HasLocalePreference
         'type',
         'specialization_id',
         'is_consultant',
+        'is_specialist',
         'avatar',
+        'signature_path',
         'locale',
         'status',
         'last_login_at',
@@ -48,6 +63,7 @@ class User extends Authenticatable implements HasLocalePreference
         return [
             'type' => UserType::class,
             'is_consultant' => 'boolean',
+            'is_specialist' => 'boolean',
             'status' => UserStatus::class,
             'email_verified_at' => 'datetime',
             'phone_verified_at' => 'datetime',

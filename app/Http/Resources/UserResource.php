@@ -20,7 +20,9 @@ class UserResource extends BaseResource
             'status' => $this->status?->value,
             'locale' => $this->locale,
             'avatar' => $this->avatar,
+            'has_signature' => filled($this->signature_path),
             'is_consultant' => (bool) $this->is_consultant,
+            'is_specialist' => (bool) $this->is_specialist,
             'specialization' => $this->whenLoaded('specialization', fn () => $this->specialization ? [
                 'id' => $this->specialization->id,
                 'name' => $this->specialization->getTranslation('name', app()->getLocale()),

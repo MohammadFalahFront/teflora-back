@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Support\ActivityLogger;
 use App\Exceptions\RoleException;
 use App\Models\Permission;
 use App\Models\Role;
@@ -50,6 +51,7 @@ class RoleService extends BaseService
         return DB::transaction(function () use ($data, $permissions) {
             $role = Role::create([...Arr::except($data, ['permissions']), 'guard_name' => 'web', 'is_system' => false]);
             $role->syncPermissions($permissions);
+            ActivityLogger::attach($role, ['permissions' => [[], $this->sorted($permissions)]]);
 
             return $this->show($role->refresh());
         });
@@ -78,11 +80,18 @@ class RoleService extends BaseService
                 $role->update($attributes);
             }
             if ($permissions !== null) {
+                $before = $role->permissions->pluck('name')->sort()->values()->all();
                 $role->syncPermissions($permissions);
+                ActivityLogger::attach($role, ['permissions' => [$before, $this->sorted($permissions)]]);
             }
 
             return $this->show($role->refresh());
         });
+    }
+
+    private function sorted(array $names): array
+    {
+        return collect($names)->map(fn ($p) => is_string($p) ? $p : $p->name)->unique()->sort()->values()->all();
     }
 
     public function deleteRole(Role $role): void

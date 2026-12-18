@@ -45,6 +45,9 @@ class AppointmentResource extends BaseResource
                 'id' => $this->consultationRequest->id,
                 'reference' => $this->consultationRequest->reference,
             ] : null),
+            // The result; a parent never sees an unfinished draft.
+            'consultation' => $this->whenLoaded('consultation', fn () => $this->consultation && ($this->consultation->isFinished() || ! $request->user()?->isParent())
+                ? new ConsultationResource($this->consultation) : null),
             'fee' => $this->fee !== null ? (float) $this->fee : null,
             'currency' => $this->currency,
             'paid' => $this->paid_at !== null,

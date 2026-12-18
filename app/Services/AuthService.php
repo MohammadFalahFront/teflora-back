@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Support\ActivityLogger;
 use App\Enums\UserType;
 use App\Exceptions\AuthException;
 use App\Models\User;
@@ -61,6 +62,7 @@ class AuthService
             ->first();
 
         if (! $user || ! Hash::check($password, $user->password)) {
+            ActivityLogger::auth('login_failed', $user, $user ? null : Str::limit($email, 200));
             RateLimiter::hit($key, self::LOCKOUT_SECONDS);
 
             if (RateLimiter::tooManyAttempts($key, self::MAX_ATTEMPTS)) {
@@ -84,6 +86,7 @@ class AuthService
     private function startSession(User $user, string $ip): array
     {
         $user->forceFill(['last_login_at' => now(), 'last_login_ip' => $ip])->save();
+        ActivityLogger::auth('login', $user);
 
         return [
             'token' => $user->createToken(self::TOKEN_NAME)->plainTextToken,
@@ -95,6 +98,7 @@ class AuthService
     /** Ends only the session (token) the request came with. */
     public function logout(User $user): void
     {
+        ActivityLogger::auth('logout', $user);
         $user->currentAccessToken()?->delete();
     }
 

@@ -3,9 +3,11 @@
 namespace App\Services;
 
 use App\Enums\AppointmentStatus;
+use App\Enums\AssessmentStatus;
 use App\Enums\UserStatus;
 use App\Enums\UserType;
 use App\Models\Appointment;
+use App\Models\Assessment;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
@@ -123,12 +125,23 @@ class SlotService
     /** Staff may book any half hour for a consultant who has nothing else then (hours not enforced). */
     public function consultantIsFree(int $consultantId, CarbonImmutable $startLocal, ?int $ignoreAppointmentId = null): bool
     {
-        return ! Appointment::query()
-            ->where('consultant_id', $consultantId)
-            ->whereIn('status', AppointmentStatus::busy())
-            ->where('starts_at', $startLocal->utc())
-            ->when($ignoreAppointmentId, fn ($q) => $q->whereKeyNot($ignoreAppointmentId))
-            ->exists();
+        $start = $startLocal->utc();
+
+        return $this->userIsFree($consultantId, $start, $start->addMinutes($this->step()), $ignoreAppointmentId);
+    }
+
+    /**
+     * Nothing else holds this person's time between start and end (UTC): no consultation they conduct,
+     * no assessment they give (someone can be both consultant and specialist).
+     */
+    public function userIsFree(int $userId, CarbonImmutable $startUtc, CarbonImmutable $endUtc, ?int $ignoreAppointmentId = null, ?int $ignoreAssessmentId = null): bool
+    {
+        $overlaps = fn ($q) => $q->where('starts_at', '<', $endUtc)->where('ends_at', '>', $startUtc);
+
+        return ! Appointment::query()->where('consultant_id', $userId)->whereIn('status', AppointmentStatus::busy())
+            ->where($overlaps)->when($ignoreAppointmentId, fn ($q) => $q->whereKeyNot($ignoreAppointmentId))->exists()
+            && ! Assessment::query()->where('specialist_id', $userId)->whereIn('status', AssessmentStatus::busy())
+                ->where($overlaps)->when($ignoreAssessmentId, fn ($q) => $q->whereKeyNot($ignoreAssessmentId))->exists();
     }
 
     /** @return Collection<int, User> */
@@ -151,6 +164,26 @@ class SlotService
             ->when($ignore, fn ($q) => $q->whereKeyNot($ignore))
             ->get(['consultant_id', 'starts_at'])
             ->map(fn (Appointment $a) => $a->consultant_id.'|'.$a->starts_at->getTimestamp())
-            ->flip()->all();
+            ->flip()->all()
+            + $this->assessmentKeys($consultantIds, $fromDate, $toDate);
+    }
+
+    /** Every half hour a consultant who is also a specialist spends assessing. @return array<string, bool> */
+    private function assessmentKeys(array $userIds, CarbonImmutable $fromDate, CarbonImmutable $toDate): array
+    {
+        $keys = [];
+        $step = $this->step() * 60;
+        $assessments = Assessment::query()->whereIn('specialist_id', $userIds)->whereIn('status', AssessmentStatus::busy())
+            ->where('starts_at', '<=', $toDate->endOfDay()->utc())->where('ends_at', '>', $fromDate->startOfDay()->utc())
+            ->get(['specialist_id', 'starts_at', 'ends_at']);
+        foreach ($assessments as $assessment) {
+            // Each slot start that would overlap: from (start - step, end).
+            $first = intdiv($assessment->starts_at->getTimestamp() - $step + 1, $step) * $step + $step;
+            for ($t = $first; $t < $assessment->ends_at->getTimestamp(); $t += $step) {
+                $keys[$assessment->specialist_id.'|'.$t] = true;
+            }
+        }
+
+        return $keys;
     }
 }

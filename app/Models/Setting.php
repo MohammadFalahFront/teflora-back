@@ -2,11 +2,16 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\LogsActivity;
 use Illuminate\Database\Eloquent\Model;
 
 /** Small key/value settings edited from the dashboard (e.g. the consultation fee). */
 class Setting extends Model
 {
+    use LogsActivity;
+
+    protected string $activityModule = 'booking_settings';
+
     protected $primaryKey = 'key';
 
     public $incrementing = false;

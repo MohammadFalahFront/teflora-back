@@ -9,6 +9,14 @@ use App\Http\Controllers\Api\Admin\Milestone\ItemController as MilestoneItemCont
 use App\Http\Controllers\Api\Admin\RecommendationController;
 use App\Http\Controllers\Api\Admin\AppointmentController;
 use App\Http\Controllers\Api\Admin\AppointmentRequestController;
+use App\Http\Controllers\Api\Admin\AssessmentController;
+use App\Http\Controllers\Api\Admin\SpecialistController;
+use App\Http\Controllers\Api\Admin\ActivityLogController;
+use App\Http\Controllers\Api\Admin\DashboardController;
+use App\Http\Controllers\Api\Admin\ProfileController;
+use App\Http\Controllers\Api\Admin\ReportController;
+use App\Http\Controllers\Api\Admin\SignatureController;
+use App\Http\Controllers\Api\Admin\ConsultationController;
 use App\Http\Controllers\Api\Admin\BookingSettingsController;
 use App\Http\Controllers\Api\Admin\ConsultantController;
 use App\Http\Controllers\Api\Admin\ConsultationRequestController;
@@ -19,6 +27,9 @@ use App\Http\Controllers\Api\Auth\AuthController;
 use App\Http\Controllers\Api\Auth\ParentAuthController;
 use App\Http\Controllers\Api\NotificationController;
 use App\Http\Controllers\Api\Portal\MyAppointmentController;
+use App\Http\Controllers\Api\Portal\MyAssessmentController;
+use App\Http\Controllers\Api\Portal\MyReportController;
+use App\Http\Controllers\Api\Portal\MyConsultationController;
 use App\Http\Controllers\Api\Portal\MyChildController;
 use App\Http\Controllers\Api\Portal\MyConsultationRequestController;
 use App\Http\Controllers\Api\Public\VisitorRequestFormController;
@@ -72,6 +83,18 @@ Route::middleware(['auth:sanctum', 'active'])->prefix('me')->group(function () {
         Route::get('/appointments/{appointment}', [MyAppointmentController::class, 'show'])->whereNumber('appointment');
         Route::patch('/appointments/{appointment}', [MyAppointmentController::class, 'reschedule'])->whereNumber('appointment');
         Route::post('/appointments/{appointment}/cancel', [MyAppointmentController::class, 'cancel'])->whereNumber('appointment');
+
+        // Finished consultations and their results
+        Route::get('/consultations', [MyConsultationController::class, 'index']);
+        Route::get('/consultations/{appointment}', [MyConsultationController::class, 'show'])->whereNumber('appointment');
+
+        // Milestone assessments and their results
+        Route::get('/assessments', [MyAssessmentController::class, 'index']);
+        Route::get('/assessments/{assessment}', [MyAssessmentController::class, 'show'])->whereNumber('assessment');
+
+        // Approved case reports (the last approved copy of each)
+        Route::get('/reports', [MyReportController::class, 'index']);
+        Route::get('/reports/{report}', [MyReportController::class, 'show'])->whereNumber('report');
     });
 
     // Notifications (any signed-in user)
@@ -82,12 +105,33 @@ Route::middleware(['auth:sanctum', 'active'])->prefix('me')->group(function () {
 
 // ---- Admin -------------------------------------------------------------------
 Route::middleware(['auth:sanctum', 'active', 'user.type:employee'])->prefix('admin')->group(function () {
+    // Dashboard home (each part follows the user's permissions)
+    Route::get('/dashboard', DashboardController::class);
+
+    // Activity log (read only)
+    Route::get('/activity-log', [ActivityLogController::class, 'index'])->middleware('permission:activity_log.index');
+    Route::get('/activity-log/users', [ActivityLogController::class, 'users'])->middleware('permission:activity_log.index');
+    Route::get('/activity-log/{activityLog}', [ActivityLogController::class, 'show'])->whereNumber('activityLog')->middleware('permission:activity_log.index');
+
     // Users
     Route::get('/users', [UserController::class, 'index'])->middleware('permission:users.index');
     Route::post('/users', [UserController::class, 'store'])->middleware('permission:users.create');
     Route::get('/users/{user}', [UserController::class, 'show'])->whereNumber('user')->middleware('permission:users.show');
     Route::patch('/users/{user}', [UserController::class, 'update'])->whereNumber('user')->middleware('permission:users.update');
     Route::delete('/users/{user}', [UserController::class, 'destroy'])->whereNumber('user')->middleware('permission:users.delete');
+    Route::get('/users/{user}/signature', [SignatureController::class, 'show'])->whereNumber('user')->middleware('permission:users.show');
+    Route::post('/users/{user}/signature', [SignatureController::class, 'store'])->whereNumber('user')->middleware('permission:users.update');
+    Route::delete('/users/{user}/signature', [SignatureController::class, 'destroy'])->whereNumber('user')->middleware('permission:users.update');
+
+    // The signed-in employee's own profile
+    Route::get('/profile', [ProfileController::class, 'show']);
+    Route::patch('/profile', [ProfileController::class, 'update']);
+    Route::put('/profile/password', [ProfileController::class, 'password'])->middleware('throttle:6,1');
+
+    // The signed-in employee's own signature (printed on reports)
+    Route::get('/signature', [SignatureController::class, 'showMine']);
+    Route::post('/signature', [SignatureController::class, 'storeMine']);
+    Route::delete('/signature', [SignatureController::class, 'destroyMine']);
 
     // Roles
     Route::get('/roles/options', [RoleController::class, 'options']);
@@ -135,6 +179,46 @@ Route::middleware(['auth:sanctum', 'active', 'user.type:employee'])->prefix('adm
     Route::post('/appointments/{appointment}/payment', [AppointmentController::class, 'payment'])->whereNumber('appointment')->middleware('permission:appointments.payment');
 
     // Custom-time requests (scheduling also needs the working-hours permission)
+    // Consultations: a consultant's own (no permission needed), or everyone's with consultations.view_all (read-only)
+    Route::get('/consultations', [ConsultationController::class, 'index']);
+    Route::get('/consultations/{appointment}', [ConsultationController::class, 'show'])->whereNumber('appointment');
+    Route::post('/consultations/{appointment}/start', [ConsultationController::class, 'start'])->whereNumber('appointment');
+    Route::patch('/consultations/{appointment}', [ConsultationController::class, 'update'])->whereNumber('appointment');
+    Route::post('/consultations/{appointment}/finish', [ConsultationController::class, 'finish'])->whereNumber('appointment')->name('admin.consultations.finish');
+    Route::post('/consultations/{appointment}/missed', [ConsultationController::class, 'missed'])->whereNumber('appointment');
+
+    // Milestone assessments: a specialist's own (no permission needed), everyone's with assessments.view_all;
+    // booking and changing the time with assessments.create / assessments.update.
+    Route::get('/specialists/options', [SpecialistController::class, 'options']);
+    Route::get('/assessments', [AssessmentController::class, 'index']);
+    Route::get('/assessments/waiting', [AssessmentController::class, 'waiting'])->middleware('permission:assessments.create');
+    Route::get('/assessments/slots', [AssessmentController::class, 'slots'])->middleware('permission:assessments.create|assessments.update');
+    Route::post('/assessments', [AssessmentController::class, 'store'])->middleware('permission:assessments.create');
+    Route::get('/assessments/{assessment}', [AssessmentController::class, 'show'])->whereNumber('assessment');
+    Route::post('/assessments/{assessment}/reschedule', [AssessmentController::class, 'reschedule'])->whereNumber('assessment')->middleware('permission:assessments.update');
+    Route::post('/assessments/{assessment}/postpone', [AssessmentController::class, 'postpone'])->whereNumber('assessment')->middleware('permission:assessments.update');
+    Route::post('/assessments/{assessment}/cancel', [AssessmentController::class, 'cancel'])->whereNumber('assessment')->middleware('permission:assessments.update')->name('admin.assessments.cancel');
+    Route::post('/assessments/{assessment}/transfer', [AssessmentController::class, 'transfer'])->whereNumber('assessment')->middleware('permission:assessments.update');
+    Route::post('/assessments/{assessment}/missed', [AssessmentController::class, 'missed'])->whereNumber('assessment');
+    Route::post('/assessments/{assessment}/start', [AssessmentController::class, 'start'])->whereNumber('assessment');
+    Route::post('/assessments/{assessment}/resume', [AssessmentController::class, 'resume'])->whereNumber('assessment');
+    Route::get('/assessments/{assessment}/form', [AssessmentController::class, 'form'])->whereNumber('assessment');
+    Route::put('/assessments/{assessment}/answers', [AssessmentController::class, 'answers'])->whereNumber('assessment');
+    Route::post('/assessments/{assessment}/finish', [AssessmentController::class, 'finish'])->whereNumber('assessment');
+    Route::get('/assessments/{assessment}/result', [AssessmentController::class, 'result'])->whereNumber('assessment');
+
+    // Case reports: pick a child and what to cover, type on the pages, approve (sends it to the parent)
+    Route::get('/reports', [ReportController::class, 'index'])->middleware('permission:reports.index');
+    Route::get('/reports/authors', [ReportController::class, 'authors'])->middleware('permission:reports.index');
+    Route::get('/reports/children', [ReportController::class, 'children'])->middleware('permission:reports.create');
+    Route::get('/reports/children/{child}/sources', [ReportController::class, 'sources'])->whereNumber('child')->middleware('permission:reports.create');
+    Route::post('/reports', [ReportController::class, 'store'])->middleware('permission:reports.create');
+    Route::get('/reports/{report}', [ReportController::class, 'show'])->whereNumber('report')->middleware('permission:reports.show');
+    Route::put('/reports/{report}', [ReportController::class, 'update'])->whereNumber('report')->middleware('permission:reports.update');
+    Route::post('/reports/{report}/finalize', [ReportController::class, 'finalize'])->whereNumber('report')->middleware('permission:reports.finalize');
+    Route::post('/reports/{report}/unlock', [ReportController::class, 'unlock'])->whereNumber('report')->middleware('permission:reports.finalize');
+    Route::delete('/reports/{report}', [ReportController::class, 'destroy'])->whereNumber('report')->middleware('permission:reports.delete');
+
     Route::get('/appointment-requests', [AppointmentRequestController::class, 'index'])->middleware('permission:appointment_requests.index');
     Route::get('/appointment-requests/{appointmentRequest}', [AppointmentRequestController::class, 'show'])->whereNumber('appointmentRequest')->middleware('permission:appointment_requests.show');
     Route::post('/appointment-requests/{appointmentRequest}/schedule', [AppointmentRequestController::class, 'schedule'])->whereNumber('appointmentRequest')

@@ -18,6 +18,9 @@ class PermissionRegistry
         'guardians' => ['أولياء الأمور', 'Guardians', ['index', 'show', 'create', 'update', 'delete']],
         'children' => ['الأطفال', 'Children', ['index', 'show', 'create', 'update', 'delete']],
         'consultation_requests' => ['طلبات الاستشارة', 'Consultation requests', ['index', 'show', 'review']],
+        'consultations' => ['الاستشارات', 'Consultations', ['view_all']],
+        'assessments' => ['تقييمات Milestone', 'Milestone assessments', ['view_all', 'create', 'update']],
+        'reports' => ['التقارير', 'Reports', ['index', 'show', 'create', 'update', 'delete', 'finalize']],
         'appointments' => ['المواعيد', 'Appointments', ['index', 'show', 'update', 'payment']],
         'appointment_requests' => ['طلبات المواعيد الخاصة', 'Custom time requests', ['index', 'show', 'schedule']],
         'booking_settings' => ['إعدادات الحجز', 'Booking settings', ['update']],
@@ -25,6 +28,7 @@ class PermissionRegistry
         'recommendations' => ['بنك التوصيات', 'Recommendation bank', ['index', 'show', 'create', 'update', 'delete']],
         'milestone_bank' => ['بنك Milestone', 'Milestone bank', ['index', 'show', 'create', 'update', 'delete']],
         'visitor_requests' => ['طلبات التقييم', 'Visitor requests', ['index', 'show', 'update', 'delete']],
+        'activity_log' => ['سجل النشاط', 'Activity log', ['index']],
     ];
 
     public const ACTIONS = [
@@ -36,6 +40,8 @@ class PermissionRegistry
         'review' => ['قبول أو رفض', 'Accept or reject'],
         'payment' => ['تسجيل الدفع', 'Record payment'],
         'schedule' => ['تحديد موعد', 'Schedule'],
+        'view_all' => ['عرض كل', 'View all'],
+        'finalize' => ['اعتماد وإلغاء الاعتماد', 'Approve / unlock'],
     ];
 
     /** @return list<string> */

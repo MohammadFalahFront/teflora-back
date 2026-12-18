@@ -27,7 +27,7 @@ class ChildController extends Controller
 
     public function show(Child $child): JsonResponse
     {
-        return ApiResponse::success(new ChildResource($this->service->show($child)));
+        return ApiResponse::success(new ChildResource($this->service->profile($child, true)));
     }
 
     public function store(CreateChildRequest $request): JsonResponse

@@ -32,6 +32,9 @@ class ChildResource extends BaseResource
             'attachments' => ChildAttachmentResource::collection($this->whenLoaded('attachments')),
             'consultation_requests' => ConsultationRequestResource::collection($this->whenLoaded('consultationRequests')),
             'appointments' => AppointmentResource::collection($this->whenLoaded('appointments')),
+            'assessments' => AssessmentResource::collection($this->whenLoaded('assessments')),
+            'reports' => ReportResource::collection($this->whenLoaded('reports')),
+            'reports_count' => $this->whenCounted('reports'),
             'created_by' => $this->whenLoaded('creator', fn () => $this->creator ? ['id' => $this->creator->id, 'name' => $this->creator->name] : null),
             ...$this->timestamps(),
         ];

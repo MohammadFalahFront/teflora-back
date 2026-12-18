@@ -345,13 +345,17 @@ GET /api/me/children/{child_id}
 | `postponed` | أجّله المركز؛ على ولي الأمر اختيار وقت جديد (السبب في `status_reason`) |
 | `cancelled` | ملغى (السبب في `status_reason` إن ألغاه المركز) |
 | `missed` | لم يحضر |
-| `in_progress` / `completed` / `incomplete` / `finished` | حالات الاستشارة نفسها (تأتي مع وحدة الاستشارات) |
+| `in_progress` | الاستشارة جارية الآن |
+| `completed` | انتهت الاستشارة، ونتيجتها في `consultation` |
 
 - `parent_can_change` و`parent_can_cancel`: هل يظهر لولي الأمر زر التغيير أو الإلغاء الآن. تكون `true` إذا بقي على الموعد أكثر من 24 ساعة، أو إذا كان الموعد مؤجلًا.
 - `fee` تساوي `null` إذا لم تُحدَّد رسوم. الدفع يتم في المركز، و`paid` تصبح `true` بعد أن يسجّله الموظف.
 - `local.weekday` رقم اليوم من 0 (الأحد) إلى 6 (السبت).
+- `consultation`: نتيجة الاستشارة (شكلها في البند 15). تكون `null` حتى ينهي المستشار الاستشارة، فولي الأمر لا يرى المسودة أبدًا.
 
-> **التقييمات ونتائجها والتقارير:** ستُضاف إلى هذا الـ endpoint نفسه تحت مفاتيح جديدة (مثل `assessments`) عند بناء وحداتها. المفاتيح الحالية لن تتغير.
+> **التقييمات:** المفتاح `assessments` فيه تقييمات Milestone للطفل بشكل عنصر القائمة في البند 16 (الأحدث أولًا)، والنتيجة نفسها تُفتح من البند 16.
+>
+> **التقارير:** المفتاح `reports` فيه تقارير الطفل التي اعتمدها المركز وأرسلها فقط، بشكل عنصر القائمة في البند 17. يُفتح التقرير من البند 17.
 
 **الأخطاء:** `404` إذا لم يكن الطفل لولي الأمر هذا.
 
@@ -573,6 +577,289 @@ POST /api/me/appointments/{appointment_id}/cancel
 
 ---
 
+### 15) نتائج الاستشارات
+
+```
+GET /api/me/consultations
+GET /api/me/consultations/{appointment_id}
+```
+
+الأول قائمة بكل الاستشارات التي انتهت لكل الأطفال، الأحدث أولًا. والثاني استشارة واحدة، ويرجع `404` إذا لم تنتهِ بعد أو لم تكن لولي الأمر هذا. لا يوجد Body ولا Params.
+
+الشكل هو شكل الموعد نفسه في البند 4، ونتيجة الاستشارة في `consultation`:
+
+```json
+{
+  "success": true,
+  "message": "Done successfully",
+  "data": {
+    "id": 1,
+    "reference": "A-00001",
+    "status": "completed",
+    "local": { "date": "2026-12-20", "time": "09:00", "end_time": "09:30", "weekday": 0 },
+    "child": { "id": 1, "file_no": "C-00001", "full_name": "يزن أحمد يوسف منصور", "gender": "male", "age_months": 57 },
+    "consultant": { "id": 1, "name": "د. سارة الخطيب" },
+    "consultation_request": { "id": 1, "reference": "R-00001" },
+    "consultation": {
+      "id": 1,
+      "health": "السمع والنظر سليمان، يُنصح بفحص لوز.",
+      "consultant_recommendations": "جلسات نطق مرتين أسبوعيًا.",
+      "home_recommendations": ["اقرأ له قصة كل يوم", "قلّل وقت الشاشة"],
+      "notes": "تعاون جيد خلال الجلسة.",
+      "needs_assessment": true,
+      "assessment_note": "تأخر لغوي واضح",
+      "finished": true,
+      "started_at": "2026-12-20T05:40:00+00:00",
+      "finished_at": "2026-12-20T06:25:00+00:00",
+      "created_at": "2026-12-20T05:40:00+00:00",
+      "updated_at": "2026-12-20T06:25:00+00:00"
+    }
+  },
+  "meta": null, "errors": null, "reason": null
+}
+```
+
+| الحقل | ما يعرضه التطبيق |
+|---|---|
+| `health` | «التوصيات الصحية والنمائية» (نص، وقد يكون `null`) |
+| `consultant_recommendations` | «توصيات المستشار» (نص، وقد يكون `null`) |
+| `home_recommendations` | «التوصيات المنزلية»: قائمة، كل عنصر توصية مستقلة (قد تكون فارغة) |
+| `notes` | «ملاحظات المستشار» (نص، وقد يكون `null`) |
+| `needs_assessment` | `true` إذا أوصى المستشار بتقييم Milestone للطفل |
+| `assessment_note` | سبب التقييم أو ما يُركَّز عليه (اختياري) |
+
+اعرض فقط الأجزاء التي ليست فارغة. النصوص فيها أسطر جديدة (`\n`)، فاعرضها كما هي (`white-space: pre-line`).
+
+---
+
+### 16) تقييمات Milestone ونتائجها
+
+```
+GET /api/me/assessments
+GET /api/me/assessments/{assessment_id}
+```
+
+لا يحجز ولي الأمر موعد التقييم ولا يغيّره: يحجزه موظف المركز بعد أن يوصي المستشار بالتقييم، ويصل ولي الأمر إشعار (بريد + بوابة) عند الحجز وعند كل تغيير. الأول قائمة بكل تقييمات أطفاله (الأحدث أولًا)، والثاني تقييم واحد مع نتيجته. لا يوجد Body ولا Params. تقييم ليس لولي الأمر هذا يرجع `404`.
+
+**القائمة** (`data` مصفوفة، كل عنصر بهذا الشكل):
+
+```json
+{
+  "id": 1,
+  "reference": "M-00001",
+  "status": "incomplete",
+  "starts_at": "2026-12-20T06:00:00+00:00",
+  "ends_at": "2026-12-20T07:00:00+00:00",
+  "local": { "date": "2026-12-20", "time": "09:00", "end_time": "10:00", "weekday": 0 },
+  "child": { "id": 1, "file_no": "C-00001", "full_name": "يزن أحمد يوسف منصور", "gender": "male", "age_months": 57 },
+  "specialist": { "id": 3, "name": "هدى الخطيب" },
+  "mode": "new",
+  "color": "00B8D9",
+  "levels_done": [
+    { "id": 1, "number": 1, "name": "المستوى الأول", "done_at": "2026-12-20T07:00:00+00:00" }
+  ],
+  "status_reason": null,
+  "started_at": "2026-12-20T05:55:00+00:00",
+  "closed_at": null
+}
+```
+
+| `status` | المعنى لولي الأمر |
+|---|---|
+| `scheduled` | موعد محدد (اعرض `local.date` و `local.time`) |
+| `postponed` | مؤجل، وسيُحدَّد وقت جديد (`status_reason` السبب إن وُجد) |
+| `in_progress` | التقييم يجري الآن (لا نتيجة بعد) |
+| `incomplete` | أُنجز جزء من المستويات وسيُستكمل الباقي لاحقًا: نتيجة المستويات المنجزة متاحة |
+| `completed` | انتهى بكل المستويات الثلاثة |
+| `finished` | انتهى بالمستويات المنجزة فقط (أغلقه الأخصائي) |
+| `missed` / `cancelled` | لم يُحضَر / أُلغي (`status_reason` السبب إن وُجد) |
+
+النتيجة متاحة إذا كانت `levels_done` غير فارغة.
+
+**تقييم واحد مع نتيجته:**
+
+```json
+{
+  "success": true,
+  "message": "Done successfully",
+  "data": {
+    "assessment": { "id": 1, "reference": "M-00001", "status": "incomplete", "...": "نفس شكل عنصر القائمة" },
+    "remaining_levels": [
+      { "id": 2, "number": 2, "name": "المستوى الثاني" },
+      { "id": 3, "number": 3, "name": "المستوى الثالث" }
+    ],
+    "levels": [
+      {
+        "id": 1,
+        "number": 1,
+        "name": "المستوى الأول",
+        "score": 1.5,
+        "max": 2,
+        "domains": [
+          {
+            "id": 1,
+            "name": "الطلب",
+            "symbol": "Mand",
+            "chart_title": null,
+            "score": 1.5,
+            "max": 2,
+            "items": [
+              { "id": 1, "number": 1, "title": "يطلب يزن شيئًا يريده بالكلام", "total": 1, "lower_color": "00B8D9", "upper_color": "00B8D9" },
+              { "id": 2, "number": 2, "title": "يطلب يزن بكلمتين", "total": 0.5, "lower_color": "00B8D9", "upper_color": null }
+            ]
+          }
+        ],
+        "summary": [
+          {
+            "symbol": "Mand",
+            "name": "الطلب",
+            "strengths": ["يطلب يزن ما يريده بالكلام"],
+            "weaknesses": ["يحتاج يزن إلى دعم ليطلب بكلمتين"],
+            "practice": ["شجّع يزن على طلب ما يريده بكلمتين قبل أن تعطيه"]
+          }
+        ]
+      }
+    ]
+  },
+  "meta": null, "errors": null, "reason": null
+}
+```
+
+| الحقل | ما يعرضه التطبيق |
+|---|---|
+| `levels` | المستويات المنجزة فقط (مرتبة من الأول). فارغة إذا لم يُنجز شيء بعد |
+| `levels[].score` / `max` | درجة المستوى من أصل عدد بنوده (مثل «1.5 من 15») |
+| `levels[].domains` | أعمدة الرسم البياني: عمود لكل مجال، فوقه `symbol` و `chart_title` (أو `name` إن كان `null`) |
+| `domains[].items` | مربعات العمود من الأسفل للأعلى (البند 1 في الأسفل). `number` رقم البند على المحور (المستوى 2 يبدأ من 6، والمستوى 3 من 11) |
+| `items[].lower_color` | لون النصف السفلي من المربع (Hex بدون `#`)، أو `null` إذا كان فارغًا |
+| `items[].upper_color` | لون النصف العلوي، أو `null` إذا كان فارغًا |
+| `summary` | جدول لكل مجال: `strengths` نقاط القوة، `weaknesses` نقاط الاحتياج، `practice` مقترحات للتدريب في البيت. النصوص جاهزة باسم الطفل وحسب جنسه |
+| `remaining_levels` | المستويات التي لم تُقيَّم بعد (لعرض «سيُستكمل لاحقًا» عند `incomplete`) |
+
+**الرسم البياني:** النصف السفلي يُلوَّن عند ½ والعلوي عند 1. قد يختلف لونا المربع الواحد: عندما يكمل تقييمٌ جديد تقييمًا سابقًا، يبقى النصف السفلي بلون التقييم السابق ويأخذ العلوي لون التقييم الجديد. لون التقييم الحالي في `assessment.color`. ألوان إطار المستويات كما في نموذج VB-MAPP: المستوى 1 `#d64545`، والمستوى 2 `#3f9b3f`، والمستوى 3 `#4b4fc4`.
+
+### 17) تقارير الحالة
+
+يكتب المركز لكل طفل تقرير حالة كاملًا: معلومات الطفل وولي الأمر، الاستشارات ونتائجها، نتائج تقييم Milestone مع الرسم، نقاط القوة والاحتياج، الخلاصة، وفريق العمل بتوقيعاتهم. يصل التقرير لولي الأمر فقط بعد أن يعتمده المركز (مع إشعار `report_ready` وبريد). قد يكون للطفل أكثر من تقرير.
+
+```
+GET /api/me/reports
+GET /api/me/reports/{report_id}
+```
+
+**القائمة (200):** كل تقارير أطفال ولي الأمر المعتمدة، الأحدث اعتمادًا أولًا.
+```json
+{
+  "success": true,
+  "message": "Done successfully",
+  "data": [
+    {
+      "id": 4,
+      "reference": "RP-00004",
+      "status": "final",
+      "sent": true,
+      "child": { "id": 1, "file_no": "C-00001", "full_name": "يزن أحمد يوسف منصور", "first_name": "يزن", "gender": "male", "guardian": null },
+      "consultations_count": 1,
+      "assessments_count": 1,
+      "created_by": { "id": 3, "name": "سارة" },
+      "updated_by": { "id": 3, "name": "سارة" },
+      "finalized_by": { "id": 1, "name": "المدير" },
+      "finalized_at": "2026-12-18T09:00:00+00:00",
+      "created_at": "2026-12-17T08:00:00+00:00",
+      "updated_at": "2026-12-18T09:00:00+00:00"
+    }
+  ],
+  "meta": null, "errors": null, "reason": null
+}
+```
+
+- اعرض التاريخ من `finalized_at` (تاريخ آخر اعتماد).
+- تجاهل `status`: قد يفتح المركز التقرير للتعديل فيصبح `draft`، لكن ولي الأمر يبقى يرى آخر نسخة معتمدة كما هي حتى يُعتمد من جديد (ويصله إشعار `report_updated`).
+
+**التقرير (200):** يرجع ثلاثة أجزاء: `report` (بشكل عنصر القائمة)، و`data` (المعلومات من النظام)، و`content` (ما كتبه المركز في التقرير). كلاهما من آخر نسخة معتمدة.
+```json
+{
+  "success": true,
+  "message": "Done successfully",
+  "data": {
+    "report": { "id": 4, "reference": "RP-00004", "status": "final", "...": "..." },
+    "data": {
+      "child": { "id": 1, "file_no": "C-00001", "full_name": "يزن أحمد يوسف منصور", "first_name": "يزن", "gender": "male", "date_of_birth": "2022-03-10", "age_months": 57, "birth_place": "عمّان", "national_id": "2000123456", "nationality": "أردني", "address": "عمّان - خلدا" },
+      "guardian": { "id": 2, "name": "أحمد يوسف منصور", "email": "ahmad@example.com", "phone": "0791112222" },
+      "consultations": [
+        {
+          "id": 2,
+          "appointment_id": 4,
+          "reference": "A-00004",
+          "date": "2026-12-10",
+          "consultant": { "id": 3, "name": "سارة", "specialization": "نطق ولغة" },
+          "request": { "reference": "R-00002", "main_concern": "لا يتكلم إلا كلمات قليلة", "noticed_since": "عمر سنتين", "previous_diagnosis": null, "expectations": "أن يتكلم بجمل" },
+          "health": "…",
+          "consultant_recommendations": "…",
+          "home_recommendations": ["…"],
+          "notes": null,
+          "needs_assessment": true,
+          "assessment_note": "تقييم المستويات الثلاثة"
+        }
+      ],
+      "assessments": [
+        {
+          "id": 1,
+          "reference": "M-00001",
+          "date": "2026-12-15",
+          "status": "incomplete",
+          "mode": "new",
+          "color": "00B8D9",
+          "specialist": { "id": 5, "name": "هدى", "specialization": "تحليل سلوك" },
+          "remaining_levels": [{ "id": 3, "number": 3, "name": "المستوى الثالث" }],
+          "levels": [ { "id": 1, "number": 1, "name": "المستوى الأول", "score": 6, "max": 15, "domains": ["…"], "summary": ["…"] } ]
+        }
+      ],
+      "people": [
+        { "id": 3, "name": "سارة", "specialization": "نطق ولغة", "signature": "data:image/png;base64,iVBORw0..." }
+      ]
+    },
+    "content": {
+      "case_description": "…",
+      "consultations": {
+        "2": { "health": "…", "consultant_recommendations": "…", "home_recommendations": ["…"], "notes": "…" }
+      },
+      "assessments": {
+        "1": {
+          "hidden_levels": [],
+          "summary": {
+            "1": [ { "symbol": "Mand", "name": "الطلب", "strengths": ["…"], "weaknesses": ["…"], "practice": ["…"] } ]
+          }
+        }
+      },
+      "conclusion": "…",
+      "team": [ { "user_id": 3, "name": "سارة", "role": "المستشار", "specialty": "نطق ولغة" } ]
+    }
+  },
+  "meta": null, "errors": null, "reason": null
+}
+```
+
+**كيف يُعرض التقرير** (بالترتيب، مثل نسخة المركز):
+
+| الجزء | من أين |
+|---|---|
+| الغلاف والمعلومات الشخصية وولي الأمر | `data.child` و `data.guardian` |
+| وصف الحالة | `content.case_description` |
+| مسار الطفل (جدول بالتاريخ) | `data.consultations` و `data.assessments` (التاريخ، المرجع، المستشار أو الأخصائي) |
+| صفحة لكل استشارة | الرأس من `data.consultations[]` (المستشار، التاريخ، `request`). النصوص من `content.consultations[id]`؛ إن لم يوجد المفتاح فخذها من `data.consultations[]` نفسها |
+| صفحة رسم لكل تقييم | `data.assessments[].levels`، بنفس طريقة الرسم في البند 16. **لا تعرض** المستويات التي رقمها `id` في `content.assessments[id].hidden_levels`. إذا كان `status` = `incomplete` اعرض «سيُستكمل لاحقًا» مع `remaining_levels` |
+| نقاط القوة والاحتياج لكل مستوى ظاهر | `content.assessments[id].summary[level_id]`؛ إن لم يوجد فخذ `summary` المستوى من `data` |
+| الخلاصة | `content.conclusion` (لا تعرضها إن كانت فارغة) |
+| فريق العمل | `content.team`. التوقيع: ابحث في `data.people` عن نفس `user_id`، و`signature` صورة جاهزة (data URL) أو `null` |
+
+- مفاتيح `content.consultations` و `content.assessments` هي `id` الاستشارة أو التقييم كنص (`"2"`).
+- **PDF:** يحفظ ولي الأمر التقرير PDF بطباعة الصفحة نفسها من التطبيق (لا يوجد ملف PDF من الخادم).
+
+**الأخطاء:** `404` إذا لم يكن التقرير لأحد أطفال ولي الأمر، أو لم يُعتمد ويُرسل بعد.
+
+---
+
 ## رابعًا: الإشعارات
 
 ```
@@ -621,3 +908,10 @@ POST /api/me/notifications/read-all
 | `appointment_rescheduled` | تغيير الوقت |
 | `appointment_cancelled` / `appointment_postponed` / `appointment_missed` | الإلغاء أو التأجيل أو عدم الحضور (`data.reason` السبب إن وُجد) |
 | `appointment_reminder` | تذكير قبل الموعد بـ 24 ساعة |
+| `consultation_completed` | انتهت الاستشارة ونتيجتها جاهزة (`data.appointment_id` لفتحها من البند 15، و`data.needs_assessment`) |
+| `assessment_booked` / `assessment_rescheduled` | حُجز موعد تقييم Milestone أو تغيّر وقته (`data.assessment_id`، `data.starts_at`) |
+| `assessment_cancelled` / `assessment_postponed` / `assessment_missed` | إلغاء أو تأجيل أو عدم حضور موعد التقييم (`data.reason` السبب إن وُجد) |
+| `assessment_reminder` | تذكير قبل موعد التقييم بـ 24 ساعة |
+| `assessment_result` | نتيجة التقييم جاهزة (`data.status`: `completed` أو `finished` أو `incomplete` لنتيجة جزئية). افتحها من البند 16 بـ `data.assessment_id` |
+| `report_ready` | اعتمد المركز تقرير حالة جديدًا للطفل (`data.report_id`، `data.reference`، `data.child_id`، `data.child_name`). افتحه من البند 17 |
+| `report_updated` | عدّل المركز تقريرًا أُرسل سابقًا واعتمده من جديد؛ النسخة الجديدة حلّت مكان القديمة (نفس الحقول) |

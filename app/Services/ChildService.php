@@ -52,14 +52,21 @@ class ChildService extends BaseService
             ->loadCount('attachments');
     }
 
-    /** Everything the parent sees about their child: files, consultation requests and appointments. */
-    public function profile(Child $child): Child
+    /**
+     * Everything about the child: files, consultation requests, appointments, assessments and reports
+     * (staff see every report; the parent only approved ones).
+     */
+    public function profile(Child $child, bool $staff = false): Child
     {
         return $this->show($child)->load([
+            'reports' => fn ($q) => $q->with(['creator:id,name', 'finalizer:id,name'])->when(! $staff, fn ($r) => $r->whereNotNull('snapshot')),
             'consultationRequests.activeAppointment.consultant:id,name',
             'consultationRequests.pendingAppointmentRequest',
             'consultationRequests.reviewer:id,name',
             'appointments.consultant:id,name',
+            'appointments.consultation',
+            'assessments.specialist:id,name',
+            'assessments.levels.level:id,number,name',
             'appointments.consultationRequest:id,reference',
         ]);
     }

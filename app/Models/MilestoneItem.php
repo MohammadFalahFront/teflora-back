@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\LogsActivity;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -11,6 +12,15 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  */
 class MilestoneItem extends Model
 {
+    use LogsActivity;
+
+    protected string $activityModule = 'milestone_bank';
+
+    public function activityLabel(): string
+    {
+        return '#'.$this->display_order;
+    }
+
     /** title = the skill; strength = scored 1; half_* = scored ½; zero_weakness = scored 0; practice = for home. */
     public const WORDING_FIELDS = ['title', 'strength', 'half_strength', 'half_weakness', 'zero_weakness', 'practice'];
 

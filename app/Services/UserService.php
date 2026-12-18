@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Support\ActivityLogger;
 use App\Enums\UserStatus;
 use App\Enums\UserType;
 use App\Exceptions\FamilyException;
@@ -42,6 +43,7 @@ class UserService extends BaseService
                 'status' => $data['status'] ?? UserStatus::Active,
             ]);
             $user->syncRoles(Role::whereIn('id', $roleIds)->get());
+            ActivityLogger::attach($user, ['roles' => [[], $user->roles()->pluck('name')->sort()->values()->all()]]);
 
             return $this->show($user->refresh());
         });
@@ -73,7 +75,7 @@ class UserService extends BaseService
         }
 
         $roleIds = $data['roles'] ?? null;
-        if (! $user->type->isStaff() && ($roleIds !== null || array_key_exists('specialization_id', $data) || ! empty($data['is_consultant']))) {
+        if (! $user->type->isStaff() && ($roleIds !== null || array_key_exists('specialization_id', $data) || ! empty($data['is_consultant']) || ! empty($data['is_specialist']))) {
             throw UserException::rolesNotAllowed();
         }
         if ($roleIds !== null) {
@@ -85,7 +87,9 @@ class UserService extends BaseService
             $user->update($attributes);
 
             if ($roleIds !== null) {
+                $before = $user->roles()->pluck('name')->sort()->values()->all();
                 $user->syncRoles(Role::whereIn('id', $roleIds)->get());
+                ActivityLogger::attach($user, ['roles' => [$before, $user->roles()->pluck('name')->sort()->values()->all()]]);
             }
 
             // A new password or a lost status ends every open session of the account.

@@ -12,7 +12,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Consultants (active employees marked "is_consultant" on the users page), their weekly
+ * Consultants and Milestone specialists (active employees marked "is_consultant" / "is_specialist" on the users page), their weekly
  * working hours and their days off. Slots for booking are built from these in part 2.
  *
  * @extends BaseService<User>
@@ -34,7 +34,7 @@ class WorkingHoursService extends BaseService
         return User::query()
             ->where('type', UserType::Employee)
             ->where('status', UserStatus::Active)
-            ->where('is_consultant', true)
+            ->where(fn ($q) => $q->where('is_consultant', true)->orWhere('is_specialist', true))
             ->withCount(['daysOff as upcoming_days_off_count' => fn ($q) => $q->whereDate('date', '>=', today())]);
     }
 
@@ -51,7 +51,7 @@ class WorkingHoursService extends BaseService
 
     public function ensureConsultant(User $user): void
     {
-        if ($user->type !== UserType::Employee || ! $user->is_consultant) {
+        if ($user->type !== UserType::Employee || (! $user->is_consultant && ! $user->is_specialist)) {
             throw ScheduleException::notConsultant();
         }
     }
