@@ -122,16 +122,18 @@ class ConsultationService extends BaseService
         $status = $appointment->status;
 
         return [
-            'start' => $own && $status === AppointmentStatus::Scheduled && ! $this->tooEarly($appointment),
+            'start' => $own && $status === AppointmentStatus::Scheduled,
             'edit' => $own && in_array($status, [AppointmentStatus::InProgress, AppointmentStatus::Completed], true),
             'finish' => $own && $status === AppointmentStatus::InProgress,
             'missed' => $own && $status === AppointmentStatus::Scheduled && $appointment->starts_at->isPast(),
             'start_from' => $status === AppointmentStatus::Scheduled
                 ? $appointment->starts_at->subMinutes((int) config('booking.start_early_minutes'))->toIso8601String() : null,
+            // early / late / on_time: it may start any time, but the page warns when it is off its time.
+            'timing' => $status === AppointmentStatus::Scheduled ? $this->timing($appointment) : null,
         ];
     }
 
-    /** The consultant opens the consultation: the appointment becomes "in progress". */
+    /** The consultant opens the consultation (at any time): the appointment becomes "in progress". */
     public function start(Appointment $appointment, User $consultant): Appointment
     {
         DB::transaction(function () use ($appointment, $consultant) {
@@ -139,9 +141,6 @@ class ConsultationService extends BaseService
             $this->ensureConductor($appointment, $consultant);
             if ($appointment->status !== AppointmentStatus::Scheduled) {
                 throw ConsultationException::wrongStatus($appointment->status->value);
-            }
-            if ($this->tooEarly($appointment)) {
-                throw ConsultationException::tooEarly((int) config('booking.start_early_minutes'));
             }
 
             Consultation::create([
@@ -238,9 +237,14 @@ class ConsultationService extends BaseService
 
     // ---- Internals ------------------------------------------------------------
 
-    private function tooEarly(Appointment $appointment): bool
+    /** early: before the start window opens; late: after the appointment's end; otherwise on_time. */
+    private function timing(Appointment $appointment): string
     {
-        return now()->lt($appointment->starts_at->subMinutes((int) config('booking.start_early_minutes')));
+        return match (true) {
+            now()->lt($appointment->starts_at->subMinutes((int) config('booking.start_early_minutes'))) => 'early',
+            now()->gt($appointment->ends_at) => 'late',
+            default => 'on_time',
+        };
     }
 
     private function ensureConductor(Appointment $appointment, User $user): void

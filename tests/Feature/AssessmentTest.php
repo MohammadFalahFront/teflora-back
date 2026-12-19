@@ -165,6 +165,20 @@ class AssessmentTest extends TestCase
         $this->postJson(self::URL, ['child_id' => $consultation->child_id, 'specialist_id' => $huda->id, 'starts_at' => '2026-12-22 09:00'])->assertForbidden();
     }
 
+    public function test_assessment_can_start_after_its_time(): void
+    {
+        $huda = $this->specialist();
+        $assessment = $this->book($this->consultation(), $huda);
+
+        // Its time ended two hours ago: still allowed, marked late.
+        Carbon::setTestNow('2026-12-20 09:00:00');
+        Sanctum::actingAs($huda);
+        $this->getJson(self::URL."/{$assessment->id}")->assertOk()
+            ->assertJsonPath('data.can.start', true)->assertJsonPath('data.can.timing', 'late');
+        $this->postJson(self::URL."/{$assessment->id}/start", ['mode' => 'new', 'color' => '36B37E'])->assertOk()
+            ->assertJsonPath('data.assessment.status', 'in_progress')->assertJsonPath('data.can.timing', null);
+    }
+
     public function test_full_assessment_then_continue_like_sawa(): void
     {
         $consultation = $this->consultation();
@@ -243,11 +257,12 @@ class AssessmentTest extends TestCase
         Sanctum::actingAs(User::factory()->employee()->create());
         $this->getJson(self::URL)->assertForbidden();
 
-        // Too early, then level 1 only, kept to continue
+        // Early is only a warning (timing), then level 1 only, kept to continue
         Carbon::setTestNow('2026-12-20 05:00:00');
         Sanctum::actingAs($huda);
-        $this->postJson(self::URL."/{$assessment->id}/start", ['mode' => 'new', 'color' => '36B37E'])->assertStatus(409)->assertJsonPath('reason', 'too_early');
+        $this->getJson(self::URL."/{$assessment->id}")->assertOk()->assertJsonPath('data.can.start', true)->assertJsonPath('data.can.timing', 'early');
         Carbon::setTestNow('2026-12-20 05:40:00');
+        $this->getJson(self::URL."/{$assessment->id}")->assertOk()->assertJsonPath('data.can.timing', 'on_time');
         $this->postJson(self::URL."/{$assessment->id}/start", ['mode' => 'new', 'color' => '36B37E'])->assertOk();
         $this->answer($assessment, array_fill_keys($this->items[1], 1))->assertOk();
         $this->postJson(self::URL."/{$assessment->id}/finish", ['level_ids' => [$this->levelId(1)], 'close' => false])->assertOk();

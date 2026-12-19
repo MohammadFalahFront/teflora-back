@@ -30,11 +30,6 @@ class AssessmentException extends ApiException
         return new self(__('messages.assessments.wrong_status'), 'wrong_status', 409, ['status' => $status]);
     }
 
-    public static function tooEarly(int $minutes): self
-    {
-        return new self(__('messages.assessments.too_early', ['minutes' => $minutes]), 'too_early', 409, ['minutes' => $minutes]);
-    }
-
     public static function notStartedYet(): self
     {
         return new self(__('messages.booking.not_started'), 'not_started_yet', 409);

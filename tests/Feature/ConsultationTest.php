@@ -93,18 +93,39 @@ class ConsultationTest extends TestCase
         $this->getJson(self::URL)->assertForbidden();
     }
 
+    public function test_consultation_can_start_early_or_late(): void
+    {
+        $sara = $this->consultant();
+        Sanctum::actingAs($sara);
+
+        // Two hours early: allowed, marked early.
+        $early = $this->appointment($sara);
+        Carbon::setTestNow('2026-12-20 04:00:00');
+        $this->postJson(self::URL."/{$early->id}/start")->assertOk()->assertJsonPath('data.appointment.status', 'in_progress');
+
+        // After it ended: still allowed, marked late.
+        $late = $this->appointment($sara, '2026-12-20 08:00:00');
+        Carbon::setTestNow('2026-12-20 09:00:00');
+        $this->getJson(self::URL."/{$late->id}")->assertOk()
+            ->assertJsonPath('data.can.start', true)->assertJsonPath('data.can.timing', 'late');
+        $this->postJson(self::URL."/{$late->id}/start")->assertOk()
+            ->assertJsonPath('data.appointment.status', 'in_progress')->assertJsonPath('data.can.timing', null);
+    }
+
     public function test_full_consultation_flow(): void
     {
         $sara = $this->consultant();
         $appointment = $this->appointment($sara);
         Sanctum::actingAs($sara);
 
-        // Too early at 40 minutes before; allowed from 30 minutes before.
+        // It may start any time; the page is told when that is off its time (the window opens 30 minutes before).
         Carbon::setTestNow('2026-12-20 05:20:00');
-        $this->postJson(self::URL."/{$appointment->id}/start")->assertStatus(409)->assertJsonPath('reason', 'too_early');
+        $this->getJson(self::URL."/{$appointment->id}")->assertOk()
+            ->assertJsonPath('data.can.start', true)->assertJsonPath('data.can.timing', 'early');
         Carbon::setTestNow('2026-12-20 05:40:00');
         $this->getJson(self::URL."/{$appointment->id}")->assertOk()
             ->assertJsonPath('data.can.start', true)
+            ->assertJsonPath('data.can.timing', 'on_time')
             ->assertJsonPath('data.request.main_concern', 'تأخر في الكلام')
             ->assertJsonPath('data.child.id', $appointment->child_id);
         $this->postJson(self::URL."/{$appointment->id}/start")->assertOk()
@@ -189,6 +210,6 @@ class ConsultationTest extends TestCase
         $this->getJson(self::URL."/{$second->id}")->assertOk()
             ->assertJsonCount(1, 'data.history')
             ->assertJsonPath('data.history.0.consultation.notes', 'تعاون جيد خلال الجلسة.')
-            ->assertJsonPath('data.can.start', false);
+            ->assertJsonPath('data.can.start', true)->assertJsonPath('data.can.timing', 'early');
     }
 }

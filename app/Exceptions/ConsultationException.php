@@ -28,11 +28,6 @@ class ConsultationException extends ApiException
         return new self(__('messages.consultations.no_access'), 'forbidden', 403);
     }
 
-    public static function tooEarly(int $minutes): self
-    {
-        return new self(__('messages.consultations.too_early', ['minutes' => $minutes]), 'too_early', 409, ['minutes' => $minutes]);
-    }
-
     /** start, save and finish each need a certain appointment status. */
     public static function wrongStatus(string $status): self
     {

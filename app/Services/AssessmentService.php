@@ -149,7 +149,7 @@ class AssessmentService extends BaseService
         $open = in_array($status, [AssessmentStatus::Scheduled, AssessmentStatus::Postponed], true);
 
         return [
-            'start' => $own && $status === AssessmentStatus::Scheduled && ! $this->tooEarly($assessment),
+            'start' => $own && $status === AssessmentStatus::Scheduled,
             'resume' => $own && $status === AssessmentStatus::Incomplete,
             'answer' => $own && $status === AssessmentStatus::InProgress,
             'missed' => ($own || $staff) && $status === AssessmentStatus::Scheduled && $assessment->starts_at->isPast(),
@@ -160,6 +160,8 @@ class AssessmentService extends BaseService
             'result' => $assessment->levels->isNotEmpty(),
             'start_from' => $status === AssessmentStatus::Scheduled
                 ? $assessment->starts_at->subMinutes((int) config('booking.start_early_minutes'))->toIso8601String() : null,
+            // early / late / on_time: it may start any time, but the page warns when it is off its time.
+            'timing' => $status === AssessmentStatus::Scheduled ? $this->timing($assessment) : null,
         ];
     }
 
@@ -318,16 +320,13 @@ class AssessmentService extends BaseService
 
     // ---- Conducting (the specialist) ------------------------------------------------
 
-    /** Opens the assessment: "new" asks everything; "continue" builds on the child's last assessment. */
+    /** Opens the assessment (at any time): "new" asks everything; "continue" builds on the child's last assessment. */
     public function start(Assessment $assessment, string $mode, string $color, User $specialist): Assessment
     {
         DB::transaction(function () use ($assessment, $mode, $color, $specialist) {
             $assessment = $this->locked($assessment);
             $this->ensureConductor($assessment, $specialist);
             $this->ensureStatus($assessment, [AssessmentStatus::Scheduled]);
-            if ($this->tooEarly($assessment)) {
-                throw AssessmentException::tooEarly((int) config('booking.start_early_minutes'));
-            }
 
             $basedOn = null;
             if ($mode === 'continue') {
@@ -622,9 +621,14 @@ class AssessmentService extends BaseService
         return (int) config('booking.assessment_minutes');
     }
 
-    private function tooEarly(Assessment $assessment): bool
+    /** early: before the start window opens; late: after the assessment's end; otherwise on_time. */
+    private function timing(Assessment $assessment): string
     {
-        return now()->lt($assessment->starts_at->subMinutes((int) config('booking.start_early_minutes')));
+        return match (true) {
+            now()->lt($assessment->starts_at->subMinutes((int) config('booking.start_early_minutes'))) => 'early',
+            now()->gt($assessment->ends_at) => 'late',
+            default => 'on_time',
+        };
     }
 
     private function locked(Assessment $assessment): Assessment
