@@ -252,12 +252,13 @@ class ReportTest extends TestCase
         $this->postJson('/api/admin/signature', ['signature' => $this->png('sign2.png')])->assertOk();
         Storage::disk('local')->assertMissing($old);
 
-        // Another employee's, from the users page
+        // Only its owner can change it: not even a user manager
         $admin = $this->staff(['users.show', 'users.update']);
         Sanctum::actingAs($admin);
         $this->getJson("/api/admin/users/{$this->specialist->id}")->assertOk()->assertJsonPath('data.has_signature', true);
-        $this->deleteJson("/api/admin/users/{$this->specialist->id}/signature")->assertOk();
-        $this->getJson("/api/admin/users/{$this->specialist->id}/signature")->assertOk()->assertJsonPath('data.signature', null);
+        $this->deleteJson("/api/admin/users/{$this->specialist->id}/signature")->assertNotFound();
+        $this->postJson("/api/admin/users/{$this->specialist->id}/signature", ['signature' => $this->png('x.png')])->assertNotFound();
+        $this->assertNotNull($this->specialist->refresh()->signature_path);
         Sanctum::actingAs($this->child->guardian);
         $this->getJson('/api/admin/signature')->assertForbidden();
     }

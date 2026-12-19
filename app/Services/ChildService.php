@@ -67,6 +67,8 @@ class ChildService extends BaseService
             'appointments.consultation',
             'assessments.specialist:id,name',
             'assessments.levels.level:id,number,name',
+            'assessments.consultation.appointment:id,reference',
+            'assessments.consultation.consultant:id,name',
             'appointments.consultationRequest:id,reference',
         ]);
     }

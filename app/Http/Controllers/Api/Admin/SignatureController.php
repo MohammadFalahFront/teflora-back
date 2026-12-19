@@ -10,7 +10,7 @@ use App\Support\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
-/** Signature images: the signed-in employee's own (/signature), or any employee's from the users page. */
+/** The signed-in employee's own signature image (printed on reports). Only its owner can draw, upload or remove it. */
 class SignatureController extends Controller
 {
     public function __construct(private readonly SignatureService $service) {}
@@ -30,19 +30,19 @@ class SignatureController extends Controller
         return $this->destroy($request->user());
     }
 
-    public function show(User $user): JsonResponse
+    private function show(User $user): JsonResponse
     {
         return ApiResponse::success(['signature' => $this->service->dataUrl($user)]);
     }
 
-    public function store(SignatureRequest $request, User $user): JsonResponse
+    private function store(SignatureRequest $request, User $user): JsonResponse
     {
         $this->service->store($user, $request->file('signature'));
 
         return ApiResponse::updated(['signature' => $this->service->dataUrl($user)]);
     }
 
-    public function destroy(User $user): JsonResponse
+    private function destroy(User $user): JsonResponse
     {
         $this->service->remove($user);
 

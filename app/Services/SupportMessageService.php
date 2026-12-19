@@ -13,6 +13,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use App\Support\StaffNotifier;
 
 /**
  * «رسائل الدعم». A parent writes from the portal (/parenthome/contact); staff read them in the dashboard, where
@@ -40,7 +41,7 @@ class SupportMessageService extends BaseService
             throw ValidationException::withMessages(['child_id' => __('validation.exists', ['attribute' => 'child_id'])]);
         }
 
-        return DB::transaction(function () use ($parent, $data) {
+        $message = DB::transaction(function () use ($parent, $data) {
             $message = SupportMessage::create([
                 'user_id' => $parent->id,
                 'child_id' => $data['child_id'] ?? null,
@@ -52,6 +53,9 @@ class SupportMessageService extends BaseService
 
             return $message->load($this->with);
         });
+        StaffNotifier::supportMessage($message);
+
+        return $message;
     }
 
     public function forParent(User $parent): Collection

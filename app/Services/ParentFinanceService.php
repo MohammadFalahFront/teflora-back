@@ -7,6 +7,7 @@ use App\Models\Appointment;
 use App\Models\Child;
 use App\Models\User;
 use App\Models\Setting;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -32,10 +33,21 @@ class ParentFinanceService
             throw ValidationException::withMessages(['child_id' => __('validation.exists', ['attribute' => 'child_id'])]);
         }
 
-        $appointments = Appointment::query()
-            ->with(['child:id,first_name,guardian_id', 'child.guardian:id,name', 'consultant:id,name'])
+        return $this->build(Appointment::query()
             ->where('guardian_id', $parent->id)
-            ->when($childId, fn ($q) => $q->where('child_id', $childId))
+            ->when($childId, fn ($q) => $q->where('child_id', $childId)));
+    }
+
+    /** The same summary for one child, for the dashboard's child profile. */
+    public function forChild(Child $child): array
+    {
+        return $this->build(Appointment::query()->where('child_id', $child->id));
+    }
+
+    private function build(Builder $query): array
+    {
+        $appointments = $query
+            ->with(['child:id,first_name,guardian_id', 'child.guardian:id,name', 'consultant:id,name'])
             ->where('status', '!=', AppointmentStatus::Cancelled->value)
             ->where('fee', '>', 0)
             ->latest('starts_at')

@@ -6,6 +6,7 @@ use App\Enums\AppointmentStatus;
 use App\Enums\AssessmentStatus;
 use App\Enums\ConsultationRequestStatus;
 use App\Enums\ReportStatus;
+use App\Enums\SupportMessageStatus;
 use App\Enums\UserType;
 use App\Models\Appointment;
 use App\Models\AppointmentRequest;
@@ -14,6 +15,7 @@ use App\Models\Child;
 use App\Models\Consultation;
 use App\Models\ConsultationRequest;
 use App\Models\Report;
+use App\Models\SupportMessage;
 use App\Models\User;
 use App\Models\VisitorRequest;
 use Carbon\CarbonImmutable;
@@ -46,6 +48,7 @@ class DashboardService
             'children' => $user->can('children.index') ? $this->children() : null,
             'guardians' => $user->can('guardians.index') ? $this->guardians() : null,
             'reports' => $user->can('reports.index') ? $this->reports() : null,
+            'support_messages' => $user->can('support_messages.index') ? $this->supportMessages() : null,
             'attention' => $this->attention($user),
         ];
     }
@@ -190,6 +193,19 @@ class DashboardService
         ];
     }
 
+    /** Parents' messages: new (not opened), read (opened, no reply yet), replied, and this month's. */
+    private function supportMessages(): array
+    {
+        $counts = SupportMessage::query()->selectRaw('status, count(*) as total')->groupBy('status')->pluck('total', 'status');
+
+        return [
+            'new' => (int) ($counts[SupportMessageStatus::New->value] ?? 0),
+            'read' => (int) ($counts[SupportMessageStatus::Read->value] ?? 0),
+            'replied' => (int) ($counts[SupportMessageStatus::Replied->value] ?? 0),
+            'month' => SupportMessage::query()->where('created_at', '>=', $this->now->startOfMonth()->utc())->count(),
+        ];
+    }
+
     private function reports(): array
     {
         [$monthStart] = $this->dayRange($this->now->startOfMonth());
@@ -218,6 +234,9 @@ class DashboardService
         }
         if ($user->can('visitor_requests.index')) {
             $items[] = ['key' => 'visitor_requests', 'count' => VisitorRequest::query()->whereNull('contacted_at')->count()];
+        }
+        if ($user->can('support_messages.index')) {
+            $items[] = ['key' => 'support_messages', 'count' => SupportMessage::query()->where('status', '!=', SupportMessageStatus::Replied->value)->count()];
         }
         if ($user->can('reports.update')) {
             $items[] = ['key' => 'reports_draft', 'count' => Report::query()->where('status', ReportStatus::Draft->value)->count()];

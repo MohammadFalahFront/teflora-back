@@ -13,6 +13,7 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 use Throwable;
+use App\Support\StaffNotifier;
 
 /**
  * Parents ask for a consultation per child; staff accept or reject it with an optional note,
@@ -73,7 +74,7 @@ class ConsultationRequestService extends BaseService
 
     public function submit(Child $child, User $parent, array $data): ConsultationRequest
     {
-        return DB::transaction(function () use ($child, $parent, $data) {
+        $request = DB::transaction(function () use ($child, $parent, $data) {
             // Lock the child's row so two quick submits cannot both pass the check.
             Child::whereKey($child->id)->lockForUpdate()->first();
 
@@ -93,6 +94,9 @@ class ConsultationRequestService extends BaseService
 
             return $this->show($request->refresh());
         });
+        StaffNotifier::consultationRequest($request);
+
+        return $request;
     }
 
     public function review(ConsultationRequest $request, ConsultationRequestStatus $decision, ?string $note, User $actor): ConsultationRequest

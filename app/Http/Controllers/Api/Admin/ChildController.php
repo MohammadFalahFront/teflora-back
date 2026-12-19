@@ -12,22 +12,32 @@ use App\Http\Resources\ChildResource;
 use App\Models\Child;
 use App\Models\ChildAttachment;
 use App\Services\ChildService;
+use App\Services\ParentFinanceService;
+use Illuminate\Http\Request;
 use App\Support\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ChildController extends Controller
 {
-    public function __construct(private readonly ChildService $service) {}
+    public function __construct(
+        private readonly ChildService $service,
+        private readonly ParentFinanceService $finance,
+    ) {}
 
     public function index(ChildIndexRequest $request): JsonResponse
     {
         return ApiResponse::paginated($this->service->paginate($request->validated()), null, ChildResource::class);
     }
 
-    public function show(Child $child): JsonResponse
+    /** Everything about the child; the payments only for those who handle appointments. */
+    public function show(Request $request, Child $child): JsonResponse
     {
-        return ApiResponse::success(new ChildResource($this->service->profile($child, true)));
+        $data = (new ChildResource($this->service->profile($child, true)))->resolve();
+        $user = $request->user();
+        $data['finance'] = $user->can('appointments.index') || $user->can('appointments.payment') ? $this->finance->forChild($child) : null;
+
+        return ApiResponse::success($data);
     }
 
     public function store(CreateChildRequest $request): JsonResponse

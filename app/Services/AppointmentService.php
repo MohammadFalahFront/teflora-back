@@ -19,6 +19,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 use Throwable;
+use App\Support\StaffNotifier;
 
 /**
  * Appointments: the parent books a free slot of an accepted request (the consultant is picked for
@@ -121,8 +122,10 @@ class AppointmentService extends BaseService
 
             return $appointment;
         });
+        $appointment = $this->notify($appointment, 'rescheduled');
+        StaffNotifier::appointmentChangedByParent($appointment, 'rescheduled');
 
-        return $this->notify($appointment, 'rescheduled');
+        return $appointment;
     }
 
     /** The parent cancels (24 hours before at the latest); the request goes back to "accepted" so they can book again. */
@@ -134,8 +137,10 @@ class AppointmentService extends BaseService
 
             return $this->close($appointment, AppointmentStatus::Cancelled, null, $parent);
         });
+        $appointment = $this->notify($appointment, 'cancelled');
+        StaffNotifier::appointmentChangedByParent($appointment, 'cancelled');
 
-        return $this->notify($appointment, 'cancelled');
+        return $appointment;
     }
 
     // ---- Staff ----------------------------------------------------------------

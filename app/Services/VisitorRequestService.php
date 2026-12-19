@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Models\VisitorRequest;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
+use App\Support\StaffNotifier;
 
 /**
  * Visitor requests: saved from the public form, shown in the dashboard,
@@ -23,12 +24,15 @@ class VisitorRequestService extends BaseService
 
     public function submit(array $data, ?string $ip): VisitorRequest
     {
-        return DB::transaction(function () use ($data, $ip) {
+        $request = DB::transaction(function () use ($data, $ip) {
             $request = VisitorRequest::create([...$data, 'ip_address' => $ip]);
             $request->update(['reference' => sprintf('V-%05d', $request->id)]);
 
             return $request->refresh();
         });
+        StaffNotifier::visitorRequest($request);
+
+        return $request;
     }
 
     public function setContacted(VisitorRequest $request, bool $contacted, ?string $note, User $actor): VisitorRequest

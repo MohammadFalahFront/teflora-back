@@ -10,6 +10,7 @@ use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
+use App\Support\StaffNotifier;
 
 /**
  * Custom-time requests: no free slot suits the parent, so they write when they can come;
@@ -46,7 +47,7 @@ class AppointmentRequestService extends BaseService
 
     public function submit(ConsultationRequest $request, string $preferredTimes): AppointmentRequest
     {
-        return DB::transaction(function () use ($request, $preferredTimes) {
+        $custom = DB::transaction(function () use ($request, $preferredTimes) {
             $request = ConsultationRequest::whereKey($request->id)->lockForUpdate()->firstOrFail();
             if ($request->status !== ConsultationRequestStatus::Accepted) {
                 throw BookingException::notBookable($request->status->value);
@@ -67,6 +68,9 @@ class AppointmentRequestService extends BaseService
 
             return $this->show($custom->refresh());
         });
+        StaffNotifier::appointmentRequest($custom);
+
+        return $custom;
     }
 
     public function ensureOwnedBy(ConsultationRequest $request, User $parent): void

@@ -143,9 +143,6 @@ Route::middleware(['auth:sanctum', 'active', 'user.type:employee'])->prefix('adm
     Route::get('/users/{user}', [UserController::class, 'show'])->whereNumber('user')->middleware('permission:users.show');
     Route::patch('/users/{user}', [UserController::class, 'update'])->whereNumber('user')->middleware('permission:users.update');
     Route::delete('/users/{user}', [UserController::class, 'destroy'])->whereNumber('user')->middleware('permission:users.delete');
-    Route::get('/users/{user}/signature', [SignatureController::class, 'show'])->whereNumber('user')->middleware('permission:users.show');
-    Route::post('/users/{user}/signature', [SignatureController::class, 'store'])->whereNumber('user')->middleware('permission:users.update');
-    Route::delete('/users/{user}/signature', [SignatureController::class, 'destroy'])->whereNumber('user')->middleware('permission:users.update');
 
     // The signed-in employee's own profile
     Route::get('/profile', [ProfileController::class, 'show']);
