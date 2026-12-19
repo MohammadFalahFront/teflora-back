@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources;
 
+use App\Support\PermissionRegistry;
 use Illuminate\Http\Request;
 
 /**
@@ -14,7 +15,10 @@ class ProfileResource extends UserResource
     {
         return [
             ...parent::toArray($request),
-            'permissions' => $this->resource->getAllPermissions()->pluck('name')->sort()->values(),
+            // The general manager holds every permission in the registry, seeded on this server or not.
+            'permissions' => $this->resource->isSuperAdmin()
+                ? collect(PermissionRegistry::names())->sort()->values()
+                : $this->resource->getAllPermissions()->pluck('name')->sort()->values(),
         ];
     }
 }

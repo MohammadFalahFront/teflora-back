@@ -125,6 +125,20 @@ class ConsultationRequestTest extends TestCase
         $this->getJson(self::URL.'?date_from='.now()->subDays(2)->toDateString())->assertOk()->assertJsonPath('meta.total', 1);
     }
 
+    /** A server where the roles were seeded before this module existed: the general manager still gets in. */
+    public function test_super_admin_needs_no_seeded_permission(): void
+    {
+        $id = $this->submit()->assertCreated()->json('data.id');
+        \Spatie\Permission\Models\Permission::where('name', 'like', 'consultation_requests.%')->delete();
+        app(\Spatie\Permission\PermissionRegistrar::class)->forgetCachedPermissions();
+        $this->app['auth']->forgetGuards();
+
+        $this->admin();
+        $this->getJson(self::URL)->assertOk()->assertJsonPath('meta.total', 1);
+        $this->getJson('/api/auth/me')->assertOk()->assertJsonFragment(['consultation_requests.review']);
+        $this->postJson(self::URL."/{$id}/review", ['decision' => 'accepted'])->assertOk();
+    }
+
     public function test_review_needs_permission(): void
     {
         $id = $this->submit()->json('data.id');

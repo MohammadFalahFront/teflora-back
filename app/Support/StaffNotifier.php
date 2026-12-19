@@ -7,12 +7,14 @@ use App\Enums\UserType;
 use App\Models\Appointment;
 use App\Models\AppointmentRequest;
 use App\Models\ConsultationRequest;
+use App\Models\Role;
 use App\Models\SupportMessage;
 use App\Models\User;
 use App\Models\VisitorRequest;
 use App\Notifications\StaffAlert;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Notification;
+use Spatie\Permission\Models\Permission;
 use Throwable;
 
 /**
@@ -83,7 +85,10 @@ class StaffNotifier
             $users = User::query()
                 ->where('type', UserType::Employee->value)
                 ->where('status', UserStatus::Active->value)
-                ->where(fn (Builder $q) => $q->permission($permission)->when($also, fn (Builder $o) => $o->orWhereIn('id', $also)))
+                ->where(fn (Builder $q) => $q
+                    ->whereHas('roles', fn (Builder $r) => $r->where('name', Role::SUPER_ADMIN))
+                    ->when(Permission::where('name', $permission)->exists(), fn (Builder $o) => $o->orWhere(fn (Builder $p) => $p->permission($permission)))
+                    ->when($also, fn (Builder $o) => $o->orWhereIn('id', $also)))
                 ->when(auth()->id(), fn (Builder $q, $me) => $q->whereKeyNot($me))
                 ->get();
 
