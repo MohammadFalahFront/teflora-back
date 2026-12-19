@@ -76,6 +76,6 @@ class AppointmentController extends Controller
 
     public function payment(AppointmentPaymentRequest $request, Appointment $appointment): JsonResponse
     {
-        return ApiResponse::updated(new AppointmentResource($this->service->setPayment($appointment, $request->validated('method'), $request->user())));
+        return ApiResponse::updated(new AppointmentResource($this->service->setPayment($appointment, $request->validated('method'), $request->user(), $request->validated('fee'), $request->has('fee'))));
     }
 }

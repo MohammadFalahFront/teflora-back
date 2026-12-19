@@ -211,15 +211,21 @@ class AppointmentService extends BaseService
     }
 
     /** Paid at the center (cash or card); null undoes a mistaken mark. */
-    public function setPayment(Appointment $appointment, ?string $method, User $actor): Appointment
+    /** Records or undoes a payment; $feeGiven sets the amount too (null = no fee). */
+    public function setPayment(Appointment $appointment, ?string $method, User $actor, mixed $fee = null, bool $feeGiven = false): Appointment
     {
         if ($appointment->status === AppointmentStatus::Cancelled) {
             throw BookingException::wrongStatus($appointment->status->value);
         }
 
-        $appointment->update($method
+        $changes = $method
             ? ['payment_method' => $method, 'paid_at' => now(), 'paid_by' => $actor->id]
-            : ['payment_method' => null, 'paid_at' => null, 'paid_by' => null]);
+            : ['payment_method' => null, 'paid_at' => null, 'paid_by' => null];
+        if ($feeGiven) {
+            $changes['fee'] = $fee === null ? null : round((float) $fee, 2);
+            $changes['currency'] = $appointment->currency ?: Setting::get('booking.currency', 'JOD');
+        }
+        $appointment->update($changes);
 
         return $this->show($appointment->refresh());
     }

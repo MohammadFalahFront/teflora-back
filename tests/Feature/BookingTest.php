@@ -156,6 +156,12 @@ class BookingTest extends TestCase
         $this->postJson("/api/admin/appointments/{$id}/payment", ['method' => 'cash'])->assertOk()
             ->assertJsonPath('data.paid', true)->assertJsonPath('data.payment_method', 'cash');
         $this->postJson("/api/admin/appointments/{$id}/payment", ['method' => null])->assertOk()->assertJsonPath('data.paid', false);
+        // Booked before any fee was set: the amount comes with the payment, in the centre's currency.
+        $this->assertNull(Appointment::find($id)->fee);
+        $this->postJson("/api/admin/appointments/{$id}/payment", ['method' => 'card', 'fee' => 15])->assertOk()
+            ->assertJsonPath('data.paid', true)->assertJsonPath('data.fee', 15)->assertJsonPath('data.currency', 'JOD');
+        $this->postJson("/api/admin/appointments/{$id}/payment", ['method' => null])->assertOk()->assertJsonPath('data.fee', 15);
+        $this->postJson("/api/admin/appointments/{$id}/payment", ['method' => 'cash', 'fee' => -1])->assertStatus(422);
 
         // Postponed: the time is freed; the parent picks a new one even within 24 hours.
         $this->postJson("/api/admin/appointments/{$id}/postpone", ['reason' => 'ظرف طارئ'])->assertOk()->assertJsonPath('data.status', 'postponed');
