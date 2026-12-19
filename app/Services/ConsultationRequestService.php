@@ -27,7 +27,7 @@ class ConsultationRequestService extends BaseService
 
     protected array $with = [
         'child.guardian:id,name', 'guardian:id,name,email,phone', 'reviewer:id,name',
-        'activeAppointment.consultant:id,name', 'pendingAppointmentRequest',
+        'activeAppointment.consultant:id,name',
     ];
 
     protected array $filterable = ['status'];
@@ -61,7 +61,7 @@ class ConsultationRequestService extends BaseService
     /** The parent's own requests, newest first. */
     public function forGuardian(User $parent): Collection
     {
-        return ConsultationRequest::query()->with(['child.guardian:id,name', 'reviewer:id,name', 'activeAppointment.consultant:id,name', 'pendingAppointmentRequest'])
+        return ConsultationRequest::query()->with(['child.guardian:id,name', 'reviewer:id,name', 'activeAppointment.consultant:id,name'])
             ->where('guardian_id', $parent->id)->latest('id')->get();
     }
 

@@ -21,6 +21,7 @@ class SupportMessageIndexRequest extends FormRequest
             'search' => ['sometimes', 'nullable', 'string', 'max:255'],
             'status' => ['sometimes', 'nullable', Rule::in(SupportMessageStatus::values())],
             'user_id' => ['sometimes', 'nullable', 'integer'],
+            'source' => ['sometimes', 'nullable', Rule::in(['portal', 'website'])],
             'date_from' => ['sometimes', 'nullable', 'date_format:Y-m-d'],
             'date_to' => ['sometimes', 'nullable', 'date_format:Y-m-d', 'after_or_equal:date_from'],
         ];

@@ -125,6 +125,37 @@ class ParentPortalExtrasTest extends TestCase
         $this->assertSame(1, SupportMessage::count());
     }
 
+    public function test_website_contact_form_lands_in_support_messages_without_reply(): void
+    {
+        $this->postJson('/api/contact-messages', ['name' => 'A', 'phone' => '12', 'message' => 'hi'])->assertStatus(422)
+            ->assertJsonValidationErrors(['name', 'phone', 'message']);
+
+        $this->postJson('/api/contact-messages', [
+            'name' => 'سامي علي', 'phone' => '0791234567', 'email' => 'sami@example.test', 'message' => 'أريد الاستفسار عن جلسات النطق',
+        ])->assertCreated();
+        // A bot fills the hidden field: same answer, nothing saved.
+        $this->postJson('/api/contact-messages', ['name' => 'Bot', 'phone' => '0790000000', 'message' => 'spam spam', 'website' => 'x'])->assertCreated();
+        $this->assertSame(1, SupportMessage::count());
+
+        $staff = User::factory()->employee()->create();
+        $staff->givePermissionTo(['support_messages.index', 'support_messages.show', 'support_messages.reply']);
+        $token = $staff->createToken('s')->plainTextToken;
+
+        $this->as($token)->getJson('/api/admin/support-messages?source=website&search=0791234567')->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.source', 'website')
+            ->assertJsonPath('data.0.guest.name', 'سامي علي')
+            ->assertJsonPath('data.0.guest.email', 'sami@example.test')
+            ->assertJsonPath('data.0.can_reply', false)
+            ->assertJsonPath('data.0.parent', null);
+        $this->as($token)->getJson('/api/admin/support-messages?source=portal')->assertOk()->assertJsonCount(0, 'data');
+
+        $id = SupportMessage::value('id');
+        $this->as($token)->getJson("/api/admin/support-messages/{$id}")->assertOk()->assertJsonPath('data.status', 'read');
+        $this->as($token)->postJson("/api/admin/support-messages/{$id}/reply", ['reply' => 'أهلًا'])->assertStatus(422)->assertJsonValidationErrors('reply');
+        $this->as($token)->getJson('/api/admin/support-messages/parents')->assertOk()->assertJsonCount(0, 'data');
+    }
+
     public function test_parent_updates_own_profile_and_password(): void
     {
         $parent = User::factory()->parent()->create(['email' => 'p@teflora.test', 'password' => 'old-secret-1']);

@@ -165,6 +165,55 @@ class AssessmentTest extends TestCase
         $this->postJson(self::URL, ['child_id' => $consultation->child_id, 'specialist_id' => $huda->id, 'starts_at' => '2026-12-22 09:00'])->assertForbidden();
     }
 
+    public function test_assessment_fee_payment_and_parent_finance(): void
+    {
+        // The fee is set beside the consultation fee and copied on booking.
+        $admin = User::factory()->employee()->create();
+        $admin->givePermissionTo(['booking_settings.update', 'assessments.payment', 'assessments.view_all']);
+        Sanctum::actingAs($admin);
+        $this->putJson('/api/admin/booking-settings', ['consultation_fee' => 15, 'assessment_fee' => 40, 'currency' => 'JOD'])->assertOk()
+            ->assertJsonPath('data.assessment_fee', 40)->assertJsonPath('data.consultation_fee', 15);
+        $this->getJson('/api/admin/booking-settings')->assertJsonPath('data.assessment_fee', 40);
+
+        $consultation = $this->consultation();
+        $assessment = $this->book($consultation, $this->specialist());
+        $this->assertSame('40.00', $assessment->fee);
+        $this->assertSame('JOD', $assessment->currency);
+
+        // A later change does not touch booked assessments.
+        Sanctum::actingAs($admin);
+        $this->putJson('/api/admin/booking-settings', ['consultation_fee' => 15, 'assessment_fee' => 50, 'currency' => 'JOD'])->assertOk();
+        $this->assertSame('40.00', $assessment->refresh()->fee);
+
+        // The parent sees it as upcoming, then paid with its details.
+        Sanctum::actingAs($assessment->guardian);
+        $this->getJson('/api/me/finance')->assertOk()
+            ->assertJsonPath('data.totals.upcoming', 40)
+            ->assertJsonPath('data.items.0.kind', 'assessment')
+            ->assertJsonPath('data.items.0.reference', $assessment->reference)
+            ->assertJsonPath('data.items.0.payment_status', 'upcoming');
+
+        Sanctum::actingAs($admin);
+        $this->getJson(self::URL."/{$assessment->id}")->assertOk()->assertJsonPath('data.can.payment', true)->assertJsonPath('data.assessment.paid', false);
+        $this->postJson(self::URL."/{$assessment->id}/payment", ['method' => 'cash', 'fee' => 35])->assertOk()
+            ->assertJsonPath('data.assessment.paid', true)
+            ->assertJsonPath('data.assessment.fee', 35)
+            ->assertJsonPath('data.assessment.payment_method', 'cash')
+            ->assertJsonPath('data.assessment.paid_by.id', $admin->id);
+
+        Sanctum::actingAs($assessment->guardian);
+        $this->getJson('/api/me/finance')->assertOk()
+            ->assertJsonPath('data.totals.paid', 35)
+            ->assertJsonPath('data.items.0.payment_status', 'paid')
+            ->assertJsonPath('data.items.0.payment_method', 'cash');
+
+        // Undo; and a specialist without the permission cannot record it.
+        Sanctum::actingAs($admin);
+        $this->postJson(self::URL."/{$assessment->id}/payment", ['method' => null])->assertOk()->assertJsonPath('data.assessment.paid', false);
+        Sanctum::actingAs($this->specialist());
+        $this->postJson(self::URL."/{$assessment->id}/payment", ['method' => 'cash'])->assertForbidden();
+    }
+
     public function test_assessment_can_start_after_its_time(): void
     {
         $huda = $this->specialist();

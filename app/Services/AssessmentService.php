@@ -12,6 +12,7 @@ use App\Models\Consultation;
 use App\Models\MilestoneDomain;
 use App\Models\MilestoneItem;
 use App\Models\MilestoneLevel;
+use App\Models\Setting;
 use App\Models\User;
 use App\Notifications\AssessmentNotification;
 use Carbon\CarbonImmutable;
@@ -43,7 +44,7 @@ class AssessmentService extends BaseService
 
     protected string $model = Assessment::class;
 
-    protected array $with = ['child.guardian:id,name', 'guardian:id,name,email,phone', 'specialist:id,name', 'levels.level:id,number,name'];
+    protected array $with = ['child.guardian:id,name', 'guardian:id,name,email,phone', 'specialist:id,name', 'levels.level:id,number,name', 'paidBy:id,name'];
 
     protected array $filterable = ['status', 'specialist_id'];
 
@@ -158,6 +159,7 @@ class AssessmentService extends BaseService
             'cancel' => $staff && $open,
             'transfer' => $staff && ($open || $status === AssessmentStatus::Incomplete),
             'result' => $assessment->levels->isNotEmpty(),
+            'payment' => $user->can('assessments.payment') && $status !== AssessmentStatus::Cancelled,
             'start_from' => $status === AssessmentStatus::Scheduled
                 ? $assessment->starts_at->subMinutes((int) config('booking.start_early_minutes'))->toIso8601String() : null,
             // early / late / on_time: it may start any time, but the page warns when it is off its time.
@@ -214,6 +216,9 @@ class AssessmentService extends BaseService
                 'ends_at' => $start->utc()->addMinutes($this->minutes()),
                 'status' => AssessmentStatus::Scheduled,
                 'booked_by' => $actor->id,
+                // The fee as it is now; changing it later does not touch booked assessments.
+                'fee' => Setting::get('booking.assessment_fee'),
+                'currency' => Setting::get('booking.currency', 'JOD'),
             ]);
             $assessment->update(['reference' => sprintf('M-%05d', $assessment->id)]);
 
@@ -581,6 +586,24 @@ class AssessmentService extends BaseService
         })->all();
 
         return ['levels' => $levels];
+    }
+
+    /** Records or undoes the payment at the centre; $feeGiven sets the amount too (null = no fee). */
+    public function setPayment(Assessment $assessment, ?string $method, User $actor, mixed $fee = null, bool $feeGiven = false): Assessment
+    {
+        if ($assessment->status === AssessmentStatus::Cancelled) {
+            throw AssessmentException::wrongStatus($assessment->status->value);
+        }
+        $changes = $method
+            ? ['payment_method' => $method, 'paid_at' => now(), 'paid_by' => $actor->id]
+            : ['payment_method' => null, 'paid_at' => null, 'paid_by' => null];
+        if ($feeGiven) {
+            $changes['fee'] = $fee === null ? null : round((float) $fee, 2);
+            $changes['currency'] = $assessment->currency ?: Setting::get('booking.currency', 'JOD');
+        }
+        $assessment->update($changes);
+
+        return $this->show($assessment->refresh());
     }
 
     // ---- Parent ---------------------------------------------------------------------

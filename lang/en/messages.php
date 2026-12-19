@@ -42,6 +42,11 @@ return [
         'guardian_has_children' => 'This guardian still has children on file. Move or delete the children first',
         'attachments_limit' => 'A child can have at most :max attachments',
     ],
+    'support_messages' => [
+        'received' => 'Thank you! We got your message and will contact you soon',
+        'website_subject' => 'Message from the Contact us page',
+        'no_reply_for_website' => 'This message is from a website visitor with no account: reach them by WhatsApp or email.',
+    ],
     'visitor_requests' => [
         'received' => 'Thank you! We received your request and will contact you soon',
     ],
@@ -85,8 +90,6 @@ return [
         'wrong_status' => 'This action does not fit the appointment\'s current status',
         'not_started' => 'A no-show can only be recorded after the appointment time',
         'past_time' => 'The time must be in the future',
-        'custom_request_exists' => 'A custom time request is already waiting for the center',
-        'custom_request_handled' => 'This request has already been handled',
     ],
 
     'reports' => [

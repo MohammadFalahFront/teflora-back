@@ -55,10 +55,4 @@ class ConsultationRequest extends Model
     {
         return $this->hasOne(Appointment::class)->whereIn('status', AppointmentStatus::active())->latestOfMany();
     }
-
-    /** A custom-time request still waiting for staff, if any. */
-    public function pendingAppointmentRequest(): HasOne
-    {
-        return $this->hasOne(AppointmentRequest::class)->where('status', AppointmentRequest::PENDING)->latestOfMany();
-    }
 }

@@ -38,14 +38,4 @@ class BookingException extends ApiException
     {
         return new self(__('messages.booking.past_time'), 'past_time', 422);
     }
-
-    public static function customRequestExists(int $id): self
-    {
-        return new self(__('messages.booking.custom_request_exists'), 'custom_request_exists', 409, ['appointment_request_id' => $id]);
-    }
-
-    public static function customRequestHandled(string $status): self
-    {
-        return new self(__('messages.booking.custom_request_handled'), 'custom_request_handled', 409, ['status' => $status]);
-    }
 }

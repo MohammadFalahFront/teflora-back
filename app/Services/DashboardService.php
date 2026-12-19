@@ -9,7 +9,6 @@ use App\Enums\ReportStatus;
 use App\Enums\SupportMessageStatus;
 use App\Enums\UserType;
 use App\Models\Appointment;
-use App\Models\AppointmentRequest;
 use App\Models\Assessment;
 use App\Models\Child;
 use App\Models\Consultation;
@@ -225,9 +224,6 @@ class DashboardService
         $items = [];
         if ($user->can('consultation_requests.index')) {
             $items[] = ['key' => 'consultation_requests', 'count' => ConsultationRequest::query()->where('status', ConsultationRequestStatus::Pending->value)->count()];
-        }
-        if ($user->can('appointment_requests.index')) {
-            $items[] = ['key' => 'appointment_requests', 'count' => AppointmentRequest::query()->where('status', AppointmentRequest::PENDING)->count()];
         }
         if ($user->can('assessments.create')) {
             $items[] = ['key' => 'assessments_waiting', 'count' => $this->waitingCount()];

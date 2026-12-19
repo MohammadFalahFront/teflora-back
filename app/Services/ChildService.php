@@ -61,7 +61,6 @@ class ChildService extends BaseService
         return $this->show($child)->load([
             'reports' => fn ($q) => $q->with(['creator:id,name', 'finalizer:id,name'])->when(! $staff, fn ($r) => $r->whereNotNull('snapshot')),
             'consultationRequests.activeAppointment.consultant:id,name',
-            'consultationRequests.pendingAppointmentRequest',
             'consultationRequests.reviewer:id,name',
             'appointments.consultant:id,name',
             'appointments.consultation',

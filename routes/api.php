@@ -8,7 +8,6 @@ use App\Http\Controllers\Api\Admin\Milestone\DomainController as MilestoneDomain
 use App\Http\Controllers\Api\Admin\Milestone\ItemController as MilestoneItemController;
 use App\Http\Controllers\Api\Admin\RecommendationController;
 use App\Http\Controllers\Api\Admin\AppointmentController;
-use App\Http\Controllers\Api\Admin\AppointmentRequestController;
 use App\Http\Controllers\Api\Admin\AssessmentController;
 use App\Http\Controllers\Api\Admin\SpecialistController;
 use App\Http\Controllers\Api\Admin\ActivityLogController;
@@ -36,6 +35,7 @@ use App\Http\Controllers\Api\Portal\MyFinanceController;
 use App\Http\Controllers\Api\Portal\MyProfileController;
 use App\Http\Controllers\Api\Portal\MySupportMessageController;
 use App\Http\Controllers\Api\Admin\SupportMessageController;
+use App\Http\Controllers\Api\Public\ContactMessageController;
 use App\Http\Controllers\Api\Public\VisitorRequestFormController;
 use Illuminate\Support\Facades\Route;
 
@@ -47,6 +47,7 @@ use Illuminate\Support\Facades\Route;
 
 // ---- Public ------------------------------------------------------------------
 Route::post('/visitor-requests', [VisitorRequestFormController::class, 'store'])->middleware('throttle:5,1');
+Route::post('/contact-messages', [ContactMessageController::class, 'store'])->middleware('throttle:5,1');
 
 // ---- Auth --------------------------------------------------------------------
 Route::prefix('auth')->group(function () {
@@ -79,7 +80,6 @@ Route::middleware(['auth:sanctum', 'active'])->prefix('me')->group(function () {
         Route::get('/consultation-requests', [MyConsultationRequestController::class, 'index']);
         Route::get('/consultation-requests/{consultationRequest}', [MyConsultationRequestController::class, 'show'])->whereNumber('consultationRequest');
         Route::post('/consultation-requests/{consultationRequest}/appointment', [MyAppointmentController::class, 'book'])->whereNumber('consultationRequest');
-        Route::post('/consultation-requests/{consultationRequest}/custom-time', [MyAppointmentController::class, 'customTime'])->whereNumber('consultationRequest');
 
         // Booking
         Route::get('/appointment-slots', [MyAppointmentController::class, 'slots']);
@@ -191,7 +191,7 @@ Route::middleware(['auth:sanctum', 'active', 'user.type:employee'])->prefix('adm
     Route::get('/booking-settings', [BookingSettingsController::class, 'show']);
     Route::put('/booking-settings', [BookingSettingsController::class, 'update'])->middleware('permission:booking_settings.update');
     Route::get('/appointments', [AppointmentController::class, 'index'])->middleware('permission:appointments.index');
-    Route::get('/appointments/slots', [AppointmentController::class, 'slots'])->middleware('permission:appointments.update|appointment_requests.schedule');
+    Route::get('/appointments/slots', [AppointmentController::class, 'slots'])->middleware('permission:appointments.update');
     Route::get('/appointments/{appointment}', [AppointmentController::class, 'show'])->whereNumber('appointment')->middleware('permission:appointments.show');
     Route::post('/appointments/{appointment}/reschedule', [AppointmentController::class, 'reschedule'])->whereNumber('appointment')->middleware('permission:appointments.update');
     Route::post('/appointments/{appointment}/postpone', [AppointmentController::class, 'postpone'])->whereNumber('appointment')->middleware('permission:appointments.update');
@@ -199,7 +199,6 @@ Route::middleware(['auth:sanctum', 'active', 'user.type:employee'])->prefix('adm
     Route::post('/appointments/{appointment}/missed', [AppointmentController::class, 'missed'])->whereNumber('appointment')->middleware('permission:appointments.update');
     Route::post('/appointments/{appointment}/payment', [AppointmentController::class, 'payment'])->whereNumber('appointment')->middleware('permission:appointments.payment');
 
-    // Custom-time requests (scheduling also needs the working-hours permission)
     // Consultations: a consultant's own (no permission needed), or everyone's with consultations.view_all (read-only)
     Route::get('/consultations', [ConsultationController::class, 'index']);
     Route::get('/consultations/{appointment}', [ConsultationController::class, 'show'])->whereNumber('appointment');
@@ -221,6 +220,7 @@ Route::middleware(['auth:sanctum', 'active', 'user.type:employee'])->prefix('adm
     Route::post('/assessments/{assessment}/cancel', [AssessmentController::class, 'cancel'])->whereNumber('assessment')->middleware('permission:assessments.update')->name('admin.assessments.cancel');
     Route::post('/assessments/{assessment}/transfer', [AssessmentController::class, 'transfer'])->whereNumber('assessment')->middleware('permission:assessments.update');
     Route::post('/assessments/{assessment}/missed', [AssessmentController::class, 'missed'])->whereNumber('assessment');
+    Route::post('/assessments/{assessment}/payment', [AssessmentController::class, 'payment'])->whereNumber('assessment')->middleware('permission:assessments.payment');
     Route::post('/assessments/{assessment}/start', [AssessmentController::class, 'start'])->whereNumber('assessment');
     Route::post('/assessments/{assessment}/resume', [AssessmentController::class, 'resume'])->whereNumber('assessment');
     Route::get('/assessments/{assessment}/form', [AssessmentController::class, 'form'])->whereNumber('assessment');
@@ -239,11 +239,6 @@ Route::middleware(['auth:sanctum', 'active', 'user.type:employee'])->prefix('adm
     Route::post('/reports/{report}/finalize', [ReportController::class, 'finalize'])->whereNumber('report')->middleware('permission:reports.finalize');
     Route::post('/reports/{report}/unlock', [ReportController::class, 'unlock'])->whereNumber('report')->middleware('permission:reports.finalize');
     Route::delete('/reports/{report}', [ReportController::class, 'destroy'])->whereNumber('report')->middleware('permission:reports.delete');
-
-    Route::get('/appointment-requests', [AppointmentRequestController::class, 'index'])->middleware('permission:appointment_requests.index');
-    Route::get('/appointment-requests/{appointmentRequest}', [AppointmentRequestController::class, 'show'])->whereNumber('appointmentRequest')->middleware('permission:appointment_requests.show');
-    Route::post('/appointment-requests/{appointmentRequest}/schedule', [AppointmentRequestController::class, 'schedule'])->whereNumber('appointmentRequest')
-        ->middleware(['permission:appointment_requests.schedule', 'permission:working_hours.update'])->name('admin.appointment-requests.schedule');
 
     // Working hours of consultants
     Route::get('/working-hours', [WorkingHoursController::class, 'index'])->middleware('permission:working_hours.index');

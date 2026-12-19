@@ -15,6 +15,7 @@ class BookingSettingsRequest extends FormRequest
     {
         return [
             'consultation_fee' => ['nullable', 'numeric', 'min:0', 'max:100000'],
+            'assessment_fee' => ['sometimes', 'nullable', 'numeric', 'min:0', 'max:100000'],
             'currency' => ['required', 'string', 'size:3', 'alpha'],
         ];
     }

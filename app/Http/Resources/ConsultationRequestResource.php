@@ -35,11 +35,6 @@ class ConsultationRequestResource extends BaseResource
             'review_note' => $this->review_note,
             'reviewed_by' => $this->whenLoaded('reviewer', fn () => $this->reviewer ? ['id' => $this->reviewer->id, 'name' => $this->reviewer->name] : null),
             'appointment' => $this->whenLoaded('activeAppointment', fn () => $this->activeAppointment ? new AppointmentResource($this->activeAppointment) : null),
-            'custom_time_request' => $this->whenLoaded('pendingAppointmentRequest', fn () => $this->pendingAppointmentRequest ? [
-                'id' => $this->pendingAppointmentRequest->id,
-                'reference' => $this->pendingAppointmentRequest->reference,
-                'preferred_times' => $this->pendingAppointmentRequest->preferred_times,
-            ] : null),
             'reviewed_at' => $this->reviewed_at?->toIso8601String(),
             ...$this->timestamps(),
         ];

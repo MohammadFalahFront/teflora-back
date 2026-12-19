@@ -66,6 +66,12 @@ class AssessmentResource extends BaseResource
             'reschedule_count' => $this->reschedule_count,
             'started_at' => $this->started_at?->toIso8601String(),
             'closed_at' => $this->closed_at?->toIso8601String(),
+            'fee' => $this->fee !== null ? (float) $this->fee : null,
+            'currency' => $this->currency,
+            'paid' => $this->paid_at !== null,
+            'payment_method' => $this->payment_method,
+            'paid_at' => $this->paid_at?->toIso8601String(),
+            'paid_by' => $this->whenLoaded('paidBy', fn () => $this->paidBy ? ['id' => $this->paidBy->id, 'name' => $this->paidBy->name] : null),
             ...$this->timestamps(),
         ];
     }

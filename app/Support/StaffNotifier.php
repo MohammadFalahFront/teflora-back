@@ -5,7 +5,6 @@ namespace App\Support;
 use App\Enums\UserStatus;
 use App\Enums\UserType;
 use App\Models\Appointment;
-use App\Models\AppointmentRequest;
 use App\Models\ConsultationRequest;
 use App\Models\Role;
 use App\Models\SupportMessage;
@@ -34,23 +33,13 @@ class StaffNotifier
         ], ['name' => 'admin-consultation-requests', 'query' => ['open' => $request->id]]));
     }
 
-    public static function appointmentRequest(AppointmentRequest $custom): void
-    {
-        $custom->loadMissing(['child.guardian:id,name', 'guardian:id,name']);
-        self::send('appointment_requests.schedule', new StaffAlert('appointment_request_submitted', [
-            'reference' => $custom->reference,
-            'child_name' => $custom->child?->fullName(),
-            'parent_name' => $custom->guardian?->name,
-        ], ['name' => 'admin-appointment-requests', 'query' => ['open' => $custom->id]]));
-    }
-
     public static function supportMessage(SupportMessage $message): void
     {
         $message->loadMissing('parent:id,name');
         self::send('support_messages.reply', new StaffAlert('support_message_received', [
             'reference' => $message->reference,
             'subject' => $message->subject,
-            'parent_name' => $message->parent?->name,
+            'parent_name' => $message->parent?->name ?? $message->guest_name,
         ], ['name' => 'admin-support-messages', 'query' => ['open' => $message->id]]));
     }
 

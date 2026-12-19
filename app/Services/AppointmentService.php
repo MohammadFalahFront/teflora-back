@@ -7,7 +7,6 @@ use App\Enums\ConsultationRequestStatus;
 use App\Exceptions\BookingException;
 use App\Exceptions\ScheduleException;
 use App\Models\Appointment;
-use App\Models\AppointmentRequest;
 use App\Models\ConsultationRequest;
 use App\Models\Setting;
 use App\Models\User;
@@ -98,13 +97,7 @@ class AppointmentService extends BaseService
             }
 
             $consultantId = $this->lockedPick($startLocal);
-            $appointment = $this->createFor($request, $consultantId, $startLocal, $parent);
-
-            // A custom-time request is no longer needed once the parent found a slot.
-            AppointmentRequest::where('consultation_request_id', $request->id)->where('status', AppointmentRequest::PENDING)
-                ->update(['status' => AppointmentRequest::CLOSED, 'appointment_id' => $appointment->id, 'handled_at' => now()]);
-
-            return $appointment;
+            return $this->createFor($request, $consultantId, $startLocal, $parent);
         });
 
         return $this->notify($appointment, 'booked');
@@ -228,34 +221,6 @@ class AppointmentService extends BaseService
         $appointment->update($changes);
 
         return $this->show($appointment->refresh());
-    }
-
-    /** Staff schedule a parent's custom-time request with a consultant and time of their choice. */
-    public function scheduleCustom(AppointmentRequest $custom, int $consultantId, CarbonImmutable $startLocal, User $actor): Appointment
-    {
-        $appointment = DB::transaction(function () use ($custom, $consultantId, $startLocal, $actor) {
-            $custom = AppointmentRequest::whereKey($custom->id)->lockForUpdate()->firstOrFail();
-            if ($custom->status !== AppointmentRequest::PENDING) {
-                throw BookingException::customRequestHandled($custom->status);
-            }
-            $request = ConsultationRequest::whereKey($custom->consultation_request_id)->lockForUpdate()->firstOrFail();
-            if ($request->status !== ConsultationRequestStatus::Accepted) {
-                throw BookingException::notBookable($request->status->value);
-            }
-
-            $this->ensureStaffSlot($consultantId, $startLocal, null);
-            $appointment = $this->createFor($request, $consultantId, $startLocal, $actor);
-            $custom->update([
-                'status' => AppointmentRequest::SCHEDULED,
-                'appointment_id' => $appointment->id,
-                'handled_by' => $actor->id,
-                'handled_at' => now(),
-            ]);
-
-            return $appointment;
-        });
-
-        return $this->notify($appointment, 'booked');
     }
 
     /** Appointments within the reminder window that were not reminded yet. Returns how many were sent. */

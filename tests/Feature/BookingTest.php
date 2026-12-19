@@ -12,6 +12,7 @@ use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Schema;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
@@ -201,37 +202,13 @@ class BookingTest extends TestCase
             ->assertJsonPath('data.0.time', '09:00')->assertJsonCount(1, 'data.0.consultants'); // one of two is busy at 09:00
     }
 
-    public function test_custom_time_request_scheduled_by_staff(): void
+    public function test_custom_time_requests_are_gone(): void
     {
-        $c = $this->consultant();
         $request = $this->accepted();
         Sanctum::actingAs($request->guardian);
-
-        $customId = $this->postJson("/api/me/consultation-requests/{$request->id}/custom-time", ['preferred_times' => 'أي يوم بعد الساعة 4 مساءً'])
-            ->assertCreated()->assertJsonPath('data.reference', 'T-00001')->json('data.id');
-        $this->postJson("/api/me/consultation-requests/{$request->id}/custom-time", ['preferred_times' => 'مرة أخرى'])->assertStatus(409);
-
-        // Scheduling needs both the custom-requests and the working-hours permission.
-        $this->admin(['appointment_requests.index', 'appointment_requests.show', 'appointment_requests.schedule']);
-        $this->postJson("/api/admin/appointment-requests/{$customId}/schedule", ['consultant_id' => $c->id, 'starts_at' => '2026-12-22 16:00'])->assertForbidden();
-
-        $this->admin(['appointment_requests.index', 'appointment_requests.schedule', 'working_hours.update']);
-        $this->getJson('/api/admin/appointment-requests?status=pending')->assertOk()->assertJsonPath('meta.total', 1);
-        $this->postJson("/api/admin/appointment-requests/{$customId}/schedule", ['starts_at' => '2026-12-22 16:00'])->assertStatus(422); // consultant required
-        $this->postJson("/api/admin/appointment-requests/{$customId}/schedule", ['consultant_id' => $c->id, 'starts_at' => '2026-12-22 16:00'])->assertOk()
-            ->assertJsonPath('data.status', 'scheduled')
-            ->assertJsonPath('data.appointment.local.time', '16:00');
-        $this->assertSame('booked', $request->refresh()->status->value);
-    }
-
-    public function test_booking_a_slot_closes_a_pending_custom_request(): void
-    {
-        $this->consultant();
-        $request = $this->accepted();
-        Sanctum::actingAs($request->guardian);
-        $this->postJson("/api/me/consultation-requests/{$request->id}/custom-time", ['preferred_times' => 'مساءً فقط'])->assertCreated();
-        $this->book($request, '2026-12-20 09:00')->assertCreated();
-        $this->assertDatabaseHas('appointment_requests', ['consultation_request_id' => $request->id, 'status' => 'closed']);
+        $this->postJson("/api/me/consultation-requests/{$request->id}/custom-time", ['preferred_times' => 'مساءً'])->assertNotFound();
+        $this->assertFalse(Schema::hasTable('appointment_requests'));
+        $this->getJson("/api/me/consultation-requests/{$request->id}")->assertOk()->assertJsonMissingPath('data.custom_time_request');
     }
 
     public function test_reminder_is_sent_once_within_24_hours(): void

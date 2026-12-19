@@ -16,6 +16,14 @@ class SupportMessageResource extends BaseResource
         return [
             'id' => $this->id,
             'reference' => $this->reference,
+            'source' => $this->source ?? 'portal',
+            // A website visitor: no account, so the dashboard reaches them by WhatsApp or email, not a reply here.
+            'guest' => $this->when($staff && $this->fromWebsite(), fn () => [
+                'name' => $this->guest_name,
+                'phone' => $this->guest_phone,
+                'email' => $this->guest_email,
+            ]),
+            'can_reply' => $this->when($staff, fn () => ! $this->fromWebsite()),
             'subject' => $this->subject,
             'body' => $this->body,
             'status' => $this->status?->value,

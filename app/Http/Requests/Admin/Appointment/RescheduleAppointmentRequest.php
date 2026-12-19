@@ -4,7 +4,7 @@ namespace App\Http\Requests\Admin\Appointment;
 
 use Illuminate\Foundation\Http\FormRequest;
 
-/** A new time ("Y-m-d H:i", center time) and optionally another consultant. Used to schedule custom-time requests too. */
+/** A new time ("Y-m-d H:i", center time) and optionally another consultant. */
 class RescheduleAppointmentRequest extends FormRequest
 {
     public function authorize(): bool

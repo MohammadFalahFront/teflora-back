@@ -18,8 +18,10 @@ use App\Support\StaffNotifier;
 /**
  * «رسائل الدعم». A parent writes from the portal (/parenthome/contact); staff read them in the dashboard, where
  * opening one marks it read, and reply there: the parent sees the reply in the portal and gets it by email.
- * List filters: search (reference, subject, the parent's name, email or phone), status, user_id (the parent),
- * date_from / date_to (the centre's local days).
+ * A visitor writes from the website's «تواصل معنا» (/contact): no account, so there is no reply here; staff reach
+ * them by WhatsApp or email.
+ * List filters: search (reference, subject, body, the sender's name, email or phone), status, source
+ * (portal | website), user_id (the parent), date_from / date_to (the centre's local days).
  *
  * @extends BaseService<SupportMessage>
  */
@@ -29,7 +31,7 @@ class SupportMessageService extends BaseService
 
     protected array $with = ['parent:id,name,email,phone,status,created_at,deleted_at', 'child:id,guardian_id,first_name', 'child.guardian:id,name'];
 
-    protected array $filterable = ['status', 'user_id'];
+    protected array $filterable = ['status', 'user_id', 'source'];
 
     protected int $defaultPerPage = 20;
 
@@ -58,6 +60,31 @@ class SupportMessageService extends BaseService
         return $message;
     }
 
+    // ---- Website «تواصل معنا» -----------------------------------------------------------
+
+    /** @param array{name: string, phone: string, email?: ?string, message: string} $data */
+    public function sendFromWebsite(array $data, ?string $ip): SupportMessage
+    {
+        $message = DB::transaction(function () use ($data, $ip) {
+            $message = SupportMessage::create([
+                'source' => SupportMessage::SOURCE_WEBSITE,
+                'guest_name' => trim($data['name']),
+                'guest_phone' => trim($data['phone']),
+                'guest_email' => $data['email'] ?? null,
+                'ip' => $ip,
+                'subject' => __('messages.support_messages.website_subject'),
+                'body' => trim($data['message']),
+                'status' => SupportMessageStatus::New,
+            ]);
+            $message->update(['reference' => sprintf('S-%05d', $message->id)]);
+
+            return $message;
+        });
+        StaffNotifier::supportMessage($message);
+
+        return $message;
+    }
+
     public function forParent(User $parent): Collection
     {
         return SupportMessage::query()->with($this->with)->where('user_id', $parent->id)->latest('id')->get();
@@ -78,6 +105,10 @@ class SupportMessageService extends BaseService
     /** A reply can be corrected later: the parent is told again. */
     public function reply(SupportMessage $message, string $reply, User $staff): SupportMessage
     {
+        // A website visitor has no account to read a reply: staff reach them by WhatsApp or email.
+        if ($message->fromWebsite()) {
+            throw ValidationException::withMessages(['reply' => __('messages.support_messages.no_reply_for_website')]);
+        }
         $message->update([
             'status' => SupportMessageStatus::Replied,
             'reply' => $reply,
@@ -129,6 +160,8 @@ class SupportMessageService extends BaseService
         if ($term !== '') {
             $like = '%'.str_replace(['%', '_'], ['\%', '\_'], $term).'%';
             $query->where(fn (Builder $q) => $q->where('reference', 'like', $like)->orWhere('subject', 'like', $like)
+                ->orWhere('body', 'like', $like)
+                ->orWhere('guest_name', 'like', $like)->orWhere('guest_phone', 'like', $like)->orWhere('guest_email', 'like', $like)
                 ->orWhereHas('parent', fn (Builder $p) => $p->where('name', 'like', $like)->orWhere('email', 'like', $like)->orWhere('phone', 'like', $like)));
         }
         $tz = (string) config('booking.timezone');

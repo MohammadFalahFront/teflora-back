@@ -19,7 +19,7 @@ class Assessment extends Model
     protected $fillable = [
         'reference', 'child_id', 'guardian_id', 'consultation_id', 'specialist_id', 'starts_at', 'ends_at', 'status',
         'mode', 'based_on_id', 'color', 'status_reason', 'status_changed_by', 'status_changed_at', 'reschedule_count',
-        'reminder_sent_at', 'booked_by', 'started_at', 'closed_at',
+        'reminder_sent_at', 'booked_by', 'started_at', 'closed_at', 'fee', 'currency', 'payment_method', 'paid_at', 'paid_by',
     ];
 
     protected function casts(): array
@@ -32,6 +32,8 @@ class Assessment extends Model
             'reminder_sent_at' => 'datetime',
             'started_at' => 'datetime',
             'closed_at' => 'datetime',
+            'paid_at' => 'datetime',
+            'fee' => 'decimal:2',
         ];
     }
 
@@ -53,6 +55,11 @@ class Assessment extends Model
     public function guardian(): BelongsTo
     {
         return $this->belongsTo(User::class, 'guardian_id')->withTrashed();
+    }
+
+    public function paidBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'paid_by');
     }
 
     public function specialist(): BelongsTo

@@ -4,12 +4,9 @@ namespace App\Http\Controllers\Api\Portal;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Portal\BookAppointmentRequest;
-use App\Http\Requests\Portal\CustomTimeRequest;
-use App\Http\Resources\AppointmentRequestResource;
 use App\Http\Resources\AppointmentResource;
 use App\Models\Appointment;
 use App\Models\ConsultationRequest;
-use App\Services\AppointmentRequestService;
 use App\Services\AppointmentService;
 use App\Services\BookingSettingsService;
 use App\Services\ConsultationRequestService;
@@ -23,7 +20,6 @@ class MyAppointmentController extends Controller
 {
     public function __construct(
         private readonly AppointmentService $service,
-        private readonly AppointmentRequestService $customTimes,
         private readonly ConsultationRequestService $requests,
         private readonly SlotService $slots,
         private readonly BookingSettingsService $settings,
@@ -64,13 +60,6 @@ class MyAppointmentController extends Controller
             $this->slots->parseLocal($request->validated('starts_at')),
             $request->user(),
         )));
-    }
-
-    public function customTime(CustomTimeRequest $request, ConsultationRequest $consultationRequest): JsonResponse
-    {
-        $this->requests->ensureOwnedBy($consultationRequest, $request->user());
-
-        return ApiResponse::created(new AppointmentRequestResource($this->customTimes->submit($consultationRequest, $request->validated('preferred_times'))));
     }
 
     public function reschedule(BookAppointmentRequest $request, Appointment $appointment): JsonResponse

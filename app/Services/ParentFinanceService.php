@@ -3,16 +3,18 @@
 namespace App\Services;
 
 use App\Enums\AppointmentStatus;
+use App\Enums\AssessmentStatus;
 use App\Models\Appointment;
+use App\Models\Assessment;
 use App\Models\Child;
-use App\Models\User;
 use App\Models\Setting;
-use Illuminate\Database\Eloquent\Builder;
+use App\Models\User;
+use Illuminate\Support\Collection;
 use Illuminate\Validation\ValidationException;
 
 /**
- * «المالية» in the parent portal: what the parent owes and what they paid. The only charges in the system are
- * consultation fees, paid at the centre. A consultation is
+ * «المالية» in the parent portal: what the parent owes and what they paid. The charges are consultation and
+ * Milestone assessment fees (copied on booking), paid at the centre. A charge is
  *  - paid: payment recorded (any status but cancelled);
  *  - due («عليه»): unpaid, with a fee, and it took place or the child missed it;
  *  - upcoming: unpaid, with a fee, still to happen (scheduled or postponed);
@@ -20,12 +22,9 @@ use Illuminate\Validation\ValidationException;
  */
 class ParentFinanceService
 {
-    private const HELD = [
-        AppointmentStatus::InProgress, AppointmentStatus::Completed, AppointmentStatus::Incomplete,
-        AppointmentStatus::Finished, AppointmentStatus::Missed,
-    ];
+    private const UPCOMING_APPOINTMENT = [AppointmentStatus::Scheduled, AppointmentStatus::Postponed];
 
-    private const UPCOMING = [AppointmentStatus::Scheduled, AppointmentStatus::Postponed];
+    private const UPCOMING_ASSESSMENT = [AssessmentStatus::Scheduled, AssessmentStatus::Postponed];
 
     public function summary(User $parent, ?int $childId = null): array
     {
@@ -33,68 +32,100 @@ class ParentFinanceService
             throw ValidationException::withMessages(['child_id' => __('validation.exists', ['attribute' => 'child_id'])]);
         }
 
-        return $this->build(Appointment::query()
-            ->where('guardian_id', $parent->id)
-            ->when($childId, fn ($q) => $q->where('child_id', $childId)));
+        return $this->build(
+            Appointment::query()->where('guardian_id', $parent->id)->when($childId, fn ($q) => $q->where('child_id', $childId)),
+            Assessment::query()->where('guardian_id', $parent->id)->when($childId, fn ($q) => $q->where('child_id', $childId)),
+        );
     }
 
     /** The same summary for one child, for the dashboard's child profile. */
     public function forChild(Child $child): array
     {
-        return $this->build(Appointment::query()->where('child_id', $child->id));
+        return $this->build(Appointment::query()->where('child_id', $child->id), Assessment::query()->where('child_id', $child->id));
     }
 
-    private function build(Builder $query): array
+    private function build($appointments, $assessments): array
     {
-        $appointments = $query
-            ->with(['child:id,first_name,guardian_id', 'child.guardian:id,name', 'consultant:id,name'])
+        $appointments = $appointments
+            ->with(['child:id,first_name,guardian_id', 'consultant:id,name'])
             ->where('status', '!=', AppointmentStatus::Cancelled->value)
             ->where('fee', '>', 0)
-            ->latest('starts_at')
+            ->get();
+        $assessments = $assessments
+            ->with(['child:id,first_name,guardian_id', 'specialist:id,name'])
+            ->where('status', '!=', AssessmentStatus::Cancelled->value)
+            ->where('fee', '>', 0)
             ->get();
 
-        $items = $appointments->map(fn (Appointment $a) => $this->item($a))->values();
+        /** @var Collection<int, array> $items */
+        $items = $appointments->map(fn (Appointment $a) => $this->appointmentItem($a))
+            ->toBase()
+            ->merge($assessments->map(fn (Assessment $a) => $this->assessmentItem($a)))
+            ->sortByDesc('starts_at')
+            ->values();
         $sum = fn (string $state) => round((float) $items->where('payment_status', $state)->sum('fee'), 2);
         $count = fn (string $state) => $items->where('payment_status', $state)->count();
 
         return [
-            'currency' => $appointments->first()?->currency ?? Setting::get('booking.currency', 'JOD'),
-            'totals' => [
-                'due' => $sum('due'),
-                'paid' => $sum('paid'),
-                'upcoming' => $sum('upcoming'),
-            ],
-            'counts' => [
-                'due' => $count('due'),
-                'paid' => $count('paid'),
-                'upcoming' => $count('upcoming'),
-            ],
+            'currency' => $items->first()['currency'] ?? Setting::get('booking.currency', 'JOD'),
+            'totals' => ['due' => $sum('due'), 'paid' => $sum('paid'), 'upcoming' => $sum('upcoming')],
+            'counts' => ['due' => $count('due'), 'paid' => $count('paid'), 'upcoming' => $count('upcoming')],
             'items' => $items->all(),
         ];
     }
 
-    private function item(Appointment $a): array
+    private function appointmentItem(Appointment $a): array
     {
-        $state = match (true) {
-            $a->paid_at !== null => 'paid',
-            in_array($a->status, self::HELD, true) => 'due',
-            in_array($a->status, self::UPCOMING, true) => 'upcoming',
-            default => 'due',
-        };
+        $upcoming = in_array($a->status, self::UPCOMING_APPOINTMENT, true);
 
         return [
+            'kind' => 'consultation',
             'appointment_id' => $a->id,
+            'assessment_id' => null,
             'reference' => $a->reference,
             'description' => 'consultation',
             'child' => $a->child ? ['id' => $a->child->id, 'full_name' => $a->child->fullName()] : null,
             'consultant' => $a->consultant ? ['id' => $a->consultant->id, 'name' => $a->consultant->name] : null,
+            'staff' => $a->consultant ? ['id' => $a->consultant->id, 'name' => $a->consultant->name] : null,
             'starts_at' => $a->starts_at?->toIso8601String(),
             'appointment_status' => $a->status->value,
-            'fee' => (float) $a->fee,
-            'currency' => $a->currency,
-            'payment_status' => $state,
-            'payment_method' => $a->payment_method,
-            'paid_at' => $a->paid_at?->toIso8601String(),
+            'status' => $a->status->value,
+            ...$this->payment($a->paid_at, $upcoming, (float) $a->fee, $a->currency, $a->payment_method),
+        ];
+    }
+
+    private function assessmentItem(Assessment $a): array
+    {
+        $upcoming = in_array($a->status, self::UPCOMING_ASSESSMENT, true);
+
+        return [
+            'kind' => 'assessment',
+            'appointment_id' => null,
+            'assessment_id' => $a->id,
+            'reference' => $a->reference,
+            'description' => 'assessment',
+            'child' => $a->child ? ['id' => $a->child->id, 'full_name' => $a->child->fullName()] : null,
+            'consultant' => null,
+            'staff' => $a->specialist ? ['id' => $a->specialist->id, 'name' => $a->specialist->name] : null,
+            'starts_at' => $a->starts_at?->toIso8601String(),
+            'appointment_status' => null,
+            'status' => $a->status->value,
+            ...$this->payment($a->paid_at, $upcoming, (float) $a->fee, $a->currency, $a->payment_method),
+        ];
+    }
+
+    private function payment($paidAt, bool $upcoming, float $fee, ?string $currency, ?string $method): array
+    {
+        return [
+            'fee' => $fee,
+            'currency' => $currency,
+            'payment_status' => match (true) {
+                $paidAt !== null => 'paid',
+                $upcoming => 'upcoming',
+                default => 'due',
+            },
+            'payment_method' => $method,
+            'paid_at' => $paidAt?->toIso8601String(),
         ];
     }
 }

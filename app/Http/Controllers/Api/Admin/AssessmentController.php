@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Admin\Appointment\AppointmentPaymentRequest;
 use App\Http\Requests\Admin\Appointment\AppointmentReasonRequest;
 use App\Http\Requests\Admin\Assessment\AssessmentIndexRequest;
 use App\Http\Requests\Admin\Assessment\AssessmentSlotsRequest;
@@ -134,6 +135,13 @@ class AssessmentController extends Controller
             'remaining_levels' => $this->service->remainingLevels($assessment),
             ...$this->service->result($assessment),
         ]);
+    }
+
+    public function payment(AppointmentPaymentRequest $request, Assessment $assessment): JsonResponse
+    {
+        $this->service->setPayment($assessment, $request->validated('method'), $request->user(), $request->validated('fee'), $request->has('fee'));
+
+        return ApiResponse::updated($this->payload($request, $assessment->refresh()));
     }
 
     private function payload(Request $request, Assessment $assessment, bool $withForm = false): array
