@@ -33,7 +33,7 @@ class StaffNotificationTest extends TestCase
         $support = User::factory()->employee()->create();
         $support->givePermissionTo('support_messages.reply');
         $inactive = User::factory()->employee()->create(['status' => 'inactive']);
-        $inactive->givePermissionTo(['consultation_requests.review', 'support_messages.reply', 'visitor_requests.index']);
+        $inactive->givePermissionTo(['consultation_requests.review', 'support_messages.reply']);
         $other = User::factory()->employee()->create();
 
         $parent = User::factory()->parent()->create(['name' => 'Huda']);
@@ -54,18 +54,5 @@ class StaffNotificationTest extends TestCase
         // The staff bell reads them through the shared notifications API
         $this->as($support->createToken('s')->plainTextToken)->getJson('/api/me/notifications')->assertOk()
             ->assertJsonPath('data.unread_count', 1)->assertJsonPath('data.items.0.kind', 'support_message_received');
-    }
-
-    public function test_public_visitor_request_notifies_staff(): void
-    {
-        $staff = User::factory()->employee()->create();
-        $staff->givePermissionTo('visitor_requests.index');
-
-        $this->postJson('/api/visitor-requests', [
-            'visitor_name' => 'سامي', 'phone' => '0790000000', 'child_name' => 'ليان',
-            'child_date_of_birth' => now()->subYears(3)->toDateString(), 'child_gender' => 'female',
-        ])->assertCreated();
-
-        $this->assertSame('visitor_request_received', $staff->notifications()->first()?->data['kind']);
     }
 }

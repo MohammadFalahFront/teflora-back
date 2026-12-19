@@ -21,7 +21,6 @@ use App\Http\Controllers\Api\Admin\ConsultantController;
 use App\Http\Controllers\Api\Admin\ConsultationRequestController;
 use App\Http\Controllers\Api\Admin\UserController;
 use App\Http\Controllers\Api\Admin\WorkingHoursController;
-use App\Http\Controllers\Api\Admin\VisitorRequestController;
 use App\Http\Controllers\Api\Auth\AuthController;
 use App\Http\Controllers\Api\Auth\ParentAuthController;
 use App\Http\Controllers\Api\NotificationController;
@@ -36,7 +35,6 @@ use App\Http\Controllers\Api\Portal\MyProfileController;
 use App\Http\Controllers\Api\Portal\MySupportMessageController;
 use App\Http\Controllers\Api\Admin\SupportMessageController;
 use App\Http\Controllers\Api\Public\ContactMessageController;
-use App\Http\Controllers\Api\Public\VisitorRequestFormController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -46,7 +44,6 @@ use Illuminate\Support\Facades\Route;
 */
 
 // ---- Public ------------------------------------------------------------------
-Route::post('/visitor-requests', [VisitorRequestFormController::class, 'store'])->middleware('throttle:5,1');
 Route::post('/contact-messages', [ContactMessageController::class, 'store'])->middleware('throttle:5,1');
 
 // ---- Auth --------------------------------------------------------------------
@@ -268,12 +265,6 @@ Route::middleware(['auth:sanctum', 'active', 'user.type:employee'])->prefix('adm
         Route::patch('/items/{item}', [MilestoneItemController::class, 'update'])->whereNumber('item')->middleware('permission:milestone_bank.update');
         Route::delete('/items/{item}', [MilestoneItemController::class, 'destroy'])->whereNumber('item')->middleware('permission:milestone_bank.delete');
     });
-
-    // Visitor requests (طلبات التقييم)
-    Route::get('/visitor-requests', [VisitorRequestController::class, 'index'])->middleware('permission:visitor_requests.index');
-    Route::get('/visitor-requests/{visitorRequest}', [VisitorRequestController::class, 'show'])->whereNumber('visitorRequest')->middleware('permission:visitor_requests.show');
-    Route::patch('/visitor-requests/{visitorRequest}/contact', [VisitorRequestController::class, 'contact'])->whereNumber('visitorRequest')->middleware('permission:visitor_requests.update');
-    Route::delete('/visitor-requests/{visitorRequest}', [VisitorRequestController::class, 'destroy'])->whereNumber('visitorRequest')->middleware('permission:visitor_requests.delete');
 
     // Children and their attachments
     Route::get('/children', [ChildController::class, 'index'])->middleware('permission:children.index');

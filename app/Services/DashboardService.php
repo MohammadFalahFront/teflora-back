@@ -16,7 +16,6 @@ use App\Models\ConsultationRequest;
 use App\Models\Report;
 use App\Models\SupportMessage;
 use App\Models\User;
-use App\Models\VisitorRequest;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 
@@ -227,9 +226,6 @@ class DashboardService
         }
         if ($user->can('assessments.create')) {
             $items[] = ['key' => 'assessments_waiting', 'count' => $this->waitingCount()];
-        }
-        if ($user->can('visitor_requests.index')) {
-            $items[] = ['key' => 'visitor_requests', 'count' => VisitorRequest::query()->whereNull('contacted_at')->count()];
         }
         if ($user->can('support_messages.index')) {
             $items[] = ['key' => 'support_messages', 'count' => SupportMessage::query()->where('status', '!=', SupportMessageStatus::Replied->value)->count()];

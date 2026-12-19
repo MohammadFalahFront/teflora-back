@@ -9,7 +9,6 @@ use App\Models\ConsultationRequest;
 use App\Models\Role;
 use App\Models\SupportMessage;
 use App\Models\User;
-use App\Models\VisitorRequest;
 use App\Notifications\StaffAlert;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Notification;
@@ -41,15 +40,6 @@ class StaffNotifier
             'subject' => $message->subject,
             'parent_name' => $message->parent?->name ?? $message->guest_name,
         ], ['name' => 'admin-support-messages', 'query' => ['open' => $message->id]]));
-    }
-
-    public static function visitorRequest(VisitorRequest $request): void
-    {
-        self::send('visitor_requests.index', new StaffAlert('visitor_request_received', [
-            'reference' => $request->reference,
-            'visitor_name' => $request->visitor_name,
-            'child_name' => $request->child_name,
-        ], ['name' => 'admin-visitor-requests', 'query' => ['open' => $request->id]]));
     }
 
     /** $kind: cancelled | rescheduled (by the parent from the portal). */

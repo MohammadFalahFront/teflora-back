@@ -7,7 +7,6 @@ use App\Models\Assessment;
 use App\Models\Child;
 use App\Models\ConsultationRequest;
 use App\Models\User;
-use App\Models\VisitorRequest;
 use Carbon\CarbonImmutable;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -55,14 +54,13 @@ class DashboardTest extends TestCase
             'starts_at' => CarbonImmutable::parse('2026-12-20 13:00', 'Asia/Amman')->utc(), 'ends_at' => CarbonImmutable::parse('2026-12-20 14:00', 'Asia/Amman')->utc(),
             'status' => 'scheduled',
         ]);
-        VisitorRequest::create(['reference' => 'V-1', 'visitor_name' => 'Visitor', 'phone' => '0790000000', 'child_name' => 'Kid', 'child_date_of_birth' => '2022-05-01', 'child_gender' => 'male']);
     }
 
     public function test_an_admin_sees_every_part(): void
     {
         $admin = User::factory()->employee()->create();
         $admin->givePermissionTo(['consultations.view_all', 'assessments.view_all', 'assessments.create', 'children.index', 'guardians.index',
-            'reports.index', 'consultation_requests.index', 'visitor_requests.index', 'appointments.payment']);
+            'reports.index', 'consultation_requests.index', 'appointments.payment']);
         Sanctum::actingAs($admin);
 
         $data = $this->getJson(self::URL)->assertOk()->json('data');
@@ -92,7 +90,7 @@ class DashboardTest extends TestCase
 
         $attention = collect($data['attention'])->pluck('count', 'key');
         $this->assertSame(1, $attention['consultation_requests']);
-        $this->assertSame(1, $attention['visitor_requests']);
+        $this->assertFalse($attention->has('visitor_requests'));
         $this->assertSame(1, $attention['unpaid']);
         $this->assertFalse($attention->has('appointment_requests'));
     }

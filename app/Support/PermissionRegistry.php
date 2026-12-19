@@ -26,7 +26,6 @@ class PermissionRegistry
         'working_hours' => ['أوقات الدوام', 'Working hours', ['index', 'show', 'update']],
         'recommendations' => ['بنك التوصيات', 'Recommendation bank', ['index', 'show', 'create', 'update', 'delete']],
         'milestone_bank' => ['بنك Milestone', 'Milestone bank', ['index', 'show', 'create', 'update', 'delete']],
-        'visitor_requests' => ['طلبات التقييم', 'Visitor requests', ['index', 'show', 'update', 'delete']],
         'activity_log' => ['سجل النشاط', 'Activity log', ['index']],
         'support_messages' => ['رسائل الدعم', 'Support messages', ['index', 'show', 'reply', 'delete']],
     ];

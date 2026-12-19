@@ -47,9 +47,6 @@ return [
         'website_subject' => 'Message from the Contact us page',
         'no_reply_for_website' => 'This message is from a website visitor with no account: reach them by WhatsApp or email.',
     ],
-    'visitor_requests' => [
-        'received' => 'Thank you! We received your request and will contact you soon',
-    ],
     'milestone' => [
         'domain_in_use' => 'This domain still holds milestones. Move or delete them first',
     ],
