@@ -165,6 +165,9 @@ class ConsultationTest extends TestCase
         Sanctum::actingAs($appointment->guardian);
         $this->getJson('/api/me/consultations')->assertOk()->assertJsonCount(1, 'data')
             ->assertJsonPath('data.0.consultation.notes', 'ملاحظة مصححة');
+        $this->getJson("/api/me/appointments/{$appointment->id}")->assertOk()
+            ->assertJsonPath('data.consultation.notes', 'ملاحظة مصححة')->assertJsonPath('data.consultation.finished', true);
+        $this->getJson('/api/me/appointments')->assertOk()->assertJsonPath('data.0.consultation.needs_assessment', true);
         $this->getJson("/api/me/children/{$appointment->child_id}")->assertOk()
             ->assertJsonPath('data.appointments.0.consultation.needs_assessment', true)
             ->assertJsonPath('data.consultation_requests.0.status', 'closed');

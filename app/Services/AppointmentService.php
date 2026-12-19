@@ -70,7 +70,7 @@ class AppointmentService extends BaseService
 
     public function show(Model $model): Model
     {
-        return $model->load($this->with);
+        return $model->load([...$this->with, 'consultation']);
     }
 
     // ---- Parent ---------------------------------------------------------------
@@ -78,7 +78,7 @@ class AppointmentService extends BaseService
     /** The parent's appointments, newest first. */
     public function forGuardian(User $parent): Collection
     {
-        return Appointment::query()->with($this->with)->where('guardian_id', $parent->id)->latest('starts_at')->get();
+        return Appointment::query()->with([...$this->with, 'consultation'])->where('guardian_id', $parent->id)->latest('starts_at')->get();
     }
 
     public function ensureOwnedBy(Appointment $appointment, User $parent): void
