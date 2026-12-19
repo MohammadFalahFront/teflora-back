@@ -32,6 +32,10 @@ use App\Http\Controllers\Api\Portal\MyReportController;
 use App\Http\Controllers\Api\Portal\MyConsultationController;
 use App\Http\Controllers\Api\Portal\MyChildController;
 use App\Http\Controllers\Api\Portal\MyConsultationRequestController;
+use App\Http\Controllers\Api\Portal\MyFinanceController;
+use App\Http\Controllers\Api\Portal\MyProfileController;
+use App\Http\Controllers\Api\Portal\MySupportMessageController;
+use App\Http\Controllers\Api\Admin\SupportMessageController;
 use App\Http\Controllers\Api\Public\VisitorRequestFormController;
 use Illuminate\Support\Facades\Route;
 
@@ -95,6 +99,18 @@ Route::middleware(['auth:sanctum', 'active'])->prefix('me')->group(function () {
         // Approved case reports (the last approved copy of each)
         Route::get('/reports', [MyReportController::class, 'index']);
         Route::get('/reports/{report}', [MyReportController::class, 'show'])->whereNumber('report');
+
+        // Finance: consultation fees due and paid
+        Route::get('/finance', [MyFinanceController::class, 'index']);
+
+        // Messages to the centre («تواصل معنا») and its replies
+        Route::get('/support-messages', [MySupportMessageController::class, 'index']);
+        Route::post('/support-messages', [MySupportMessageController::class, 'store'])->middleware('throttle:10,1');
+
+        // The parent's own account
+        Route::get('/profile', [MyProfileController::class, 'show']);
+        Route::patch('/profile', [MyProfileController::class, 'update']);
+        Route::put('/profile/password', [MyProfileController::class, 'password'])->middleware('throttle:6,1');
     });
 
     // Notifications (any signed-in user)
@@ -112,6 +128,14 @@ Route::middleware(['auth:sanctum', 'active', 'user.type:employee'])->prefix('adm
     Route::get('/activity-log', [ActivityLogController::class, 'index'])->middleware('permission:activity_log.index');
     Route::get('/activity-log/users', [ActivityLogController::class, 'users'])->middleware('permission:activity_log.index');
     Route::get('/activity-log/{activityLog}', [ActivityLogController::class, 'show'])->whereNumber('activityLog')->middleware('permission:activity_log.index');
+
+    // Parents' messages from the portal
+    Route::get('/support-messages', [SupportMessageController::class, 'index'])->middleware('permission:support_messages.index');
+    Route::get('/support-messages/counts', [SupportMessageController::class, 'counts'])->middleware('permission:support_messages.index');
+    Route::get('/support-messages/parents', [SupportMessageController::class, 'parents'])->middleware('permission:support_messages.index');
+    Route::get('/support-messages/{supportMessage}', [SupportMessageController::class, 'show'])->whereNumber('supportMessage')->middleware('permission:support_messages.show');
+    Route::post('/support-messages/{supportMessage}/reply', [SupportMessageController::class, 'reply'])->whereNumber('supportMessage')->middleware('permission:support_messages.reply');
+    Route::delete('/support-messages/{supportMessage}', [SupportMessageController::class, 'destroy'])->whereNumber('supportMessage')->middleware('permission:support_messages.delete');
 
     // Users
     Route::get('/users', [UserController::class, 'index'])->middleware('permission:users.index');

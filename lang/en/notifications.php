@@ -49,4 +49,11 @@ return [
         'updated' => ['subject' => 'The case report was updated', 'line' => 'The case report of :child (:reference) was updated and approved again.'],
         'next' => 'You can read it and save it as PDF in the parents portal.',
     ],
+    'support_message' => [
+        'replied' => [
+            'subject' => 'Reply to your message (:reference)',
+            'line' => 'The Teflora team replied to your message ":subject" (:reference):',
+            'next' => 'You can read the reply in the parent portal.',
+        ],
+    ],
 ];

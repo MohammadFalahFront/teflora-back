@@ -29,6 +29,7 @@ class PermissionRegistry
         'milestone_bank' => ['بنك Milestone', 'Milestone bank', ['index', 'show', 'create', 'update', 'delete']],
         'visitor_requests' => ['طلبات التقييم', 'Visitor requests', ['index', 'show', 'update', 'delete']],
         'activity_log' => ['سجل النشاط', 'Activity log', ['index']],
+        'support_messages' => ['رسائل الدعم', 'Support messages', ['index', 'show', 'reply', 'delete']],
     ];
 
     public const ACTIONS = [
@@ -42,6 +43,7 @@ class PermissionRegistry
         'schedule' => ['تحديد موعد', 'Schedule'],
         'view_all' => ['عرض كل', 'View all'],
         'finalize' => ['اعتماد وإلغاء الاعتماد', 'Approve / unlock'],
+        'reply' => ['الرد', 'Reply'],
     ];
 
     /** @return list<string> */
