@@ -251,6 +251,12 @@ class BookingTest extends TestCase
         $this->admin();
         $this->putJson('/api/admin/booking-settings', ['consultation_fee' => 25, 'currency' => 'jod'])->assertOk()
             ->assertJsonPath('data.consultation_fee', 25)->assertJsonPath('data.currency', 'JOD');
+        // A setting is keyed by text: MySQL refuses that in the log's integer subject_id, so it stays empty.
+        $this->assertDatabaseHas('activity_logs', ['subject_type' => (new \App\Models\Setting)->getMorphClass(), 'subject_id' => null, 'subject_label' => 'booking.consultation_fee']);
+        $this->assertDatabaseMissing('activity_logs', ['subject_id' => 'booking.consultation_fee']);
+        $this->putJson('/api/admin/booking-settings', ['consultation_fee' => 30, 'currency' => 'JOD'])->assertOk();
+        $this->assertSame(2, \App\Models\ActivityLog::where('subject_label', 'booking.consultation_fee')->count());
+        $this->putJson('/api/admin/booking-settings', ['consultation_fee' => 25, 'currency' => 'JOD'])->assertOk();
 
         $a = $this->book($this->accepted(), '2026-12-20 09:00')->assertJsonPath('data.fee', 25)->json('data');
         $this->book($this->accepted(), '2026-12-27 09:00');

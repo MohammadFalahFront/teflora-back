@@ -69,15 +69,15 @@ class ActivityLogger
         if ($changes === [] || self::$paused) {
             return;
         }
-        $last = ActivityLog::query()
+        $last = self::subjectId($subject) === null ? null : ActivityLog::query()
             ->where('user_id', Auth::id())
             ->whereIn('action', ['created', 'updated'])
             ->where('subject_type', $subject->getMorphClass())
-            ->where('subject_id', $subject->getKey())
+            ->where('subject_id', self::subjectId($subject))
             ->where('created_at', '>=', now()->subMinutes(self::MERGE_MINUTES))
             ->latest('id')
             ->first();
-        if ($last && $last->id === ActivityLog::query()->where('subject_type', $subject->getMorphClass())->where('subject_id', $subject->getKey())->max('id')) {
+        if ($last && $last->id === ActivityLog::query()->where('subject_type', $subject->getMorphClass())->where('subject_id', self::subjectId($subject))->max('id')) {
             $merged = $last->changes ?? [];
             foreach ($changes as $field => [$old, $new]) {
                 $merged[$field] = [$last->action === 'created' ? null : (array_key_exists($field, $merged) ? $merged[$field][0] : $old), $new];
@@ -115,7 +115,7 @@ class ActivityLogger
             'action' => $action,
             'module' => $module,
             'subject_type' => $subject ? $subject->getMorphClass() : null,
-            'subject_id' => $subject?->getKey(),
+            'subject_id' => $subject ? self::subjectId($subject) : null,
             'subject_label' => $label ?? ($subject && method_exists($subject, 'activityLabel') ? mb_substr($subject->activityLabel(), 0, 250) : null),
             'changes' => $changes,
             'ip_address' => $request?->ip(),
@@ -123,19 +123,33 @@ class ActivityLogger
         ]);
     }
 
+    /**
+     * The record's id for the integer subject_id column. A record keyed by text (a Setting's
+     * "booking.consultation_fee") has none: MySQL refuses the text, and the label names it instead.
+     */
+    private static function subjectId(Model $model): ?int
+    {
+        $key = $model->getKey();
+
+        return is_int($key) || (is_string($key) && ctype_digit($key)) ? (int) $key : null;
+    }
+
     /** Joins this edit to the same person's last edit of the record, if it was a moment ago. */
     private static function merge(Model $model, array $changes): bool
     {
         $actor = Auth::user();
+        if (self::subjectId($model) === null) {
+            return false;
+        }
         $last = ActivityLog::query()
             ->where('user_id', $actor?->id)
             ->whereIn('action', ['created', 'updated'])
             ->where('subject_type', $model->getMorphClass())
-            ->where('subject_id', $model->getKey())
+            ->where('subject_id', self::subjectId($model))
             ->where('created_at', '>=', now()->subMinutes(self::MERGE_MINUTES))
             ->latest('id')
             ->first();
-        if (! $last || $last->id !== ActivityLog::query()->where('subject_type', $model->getMorphClass())->where('subject_id', $model->getKey())->max('id')) {
+        if (! $last || $last->id !== ActivityLog::query()->where('subject_type', $model->getMorphClass())->where('subject_id', self::subjectId($model))->max('id')) {
             return false;
         }
         $merged = $last->changes ?? [];
