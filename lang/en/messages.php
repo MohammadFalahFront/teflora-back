@@ -71,6 +71,7 @@ return [
         'open_exists' => 'The child already has an assessment that is not over',
         'wrong_status' => 'This action does not fit the assessment\'s current status',
         'slot_unavailable' => 'The specialist has something else at this time',
+        'already_paid' => 'The fee is paid; undo the payment first to change it',
         'consultation_mismatch' => 'This consultation belongs to another child',
         'nothing_to_continue' => 'The child has no earlier assessment to continue',
         'color_used' => 'This is the color of the child\'s last assessment; pick another one',

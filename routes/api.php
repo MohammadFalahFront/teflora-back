@@ -218,6 +218,7 @@ Route::middleware(['auth:sanctum', 'active', 'user.type:employee'])->prefix('adm
     Route::post('/assessments/{assessment}/transfer', [AssessmentController::class, 'transfer'])->whereNumber('assessment')->middleware('permission:assessments.update');
     Route::post('/assessments/{assessment}/missed', [AssessmentController::class, 'missed'])->whereNumber('assessment');
     Route::post('/assessments/{assessment}/payment', [AssessmentController::class, 'payment'])->whereNumber('assessment')->middleware('permission:assessments.payment');
+    Route::patch('/assessments/{assessment}/fee', [AssessmentController::class, 'fee'])->whereNumber('assessment')->middleware('permission:assessments.payment');
     Route::post('/assessments/{assessment}/start', [AssessmentController::class, 'start'])->whereNumber('assessment');
     Route::post('/assessments/{assessment}/resume', [AssessmentController::class, 'resume'])->whereNumber('assessment');
     Route::get('/assessments/{assessment}/form', [AssessmentController::class, 'form'])->whereNumber('assessment');

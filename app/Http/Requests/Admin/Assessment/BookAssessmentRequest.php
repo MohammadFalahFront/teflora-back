@@ -19,6 +19,8 @@ class BookAssessmentRequest extends FormRequest
             'consultation_id' => ['sometimes', 'nullable', 'integer', 'exists:consultations,id'],
             'specialist_id' => ['required', 'integer'],
             'starts_at' => ['required', 'date_format:Y-m-d H:i', 'regex:/:(00|30)$/'],
+            // Left out: the assessment fee of the booking settings.
+            'fee' => ['sometimes', 'nullable', 'numeric', 'min:0', 'max:100000'],
         ];
     }
 }

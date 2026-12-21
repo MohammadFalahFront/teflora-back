@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\Portal;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Portal\AppointmentSlotsRequest;
 use App\Http\Requests\Portal\BookAppointmentRequest;
 use App\Http\Resources\AppointmentResource;
 use App\Models\Appointment;
@@ -37,13 +38,13 @@ class MyAppointmentController extends Controller
         return ApiResponse::success(new AppointmentResource($this->service->show($appointment)));
     }
 
-    /** Free days and times for the next 30 days (no consultant names), with the fee. */
-    public function slots(Request $request): JsonResponse
+    /** The consultants with free times in the next 30 days, the days and times (of consultant_id if given), and the fee. */
+    public function slots(AppointmentSlotsRequest $request): JsonResponse
     {
         $settings = $this->settings->get();
 
         return ApiResponse::success([
-            'days' => $this->slots->parentDays(),
+            ...$this->slots->parentAvailability($request->integer('consultant_id') ?: null),
             'slot_minutes' => $settings['slot_minutes'],
             'fee' => $settings['consultation_fee'],
             'currency' => $settings['currency'],
@@ -59,6 +60,7 @@ class MyAppointmentController extends Controller
             $consultationRequest,
             $this->slots->parseLocal($request->validated('starts_at')),
             $request->user(),
+            $request->integer('consultant_id') ?: null,
         )));
     }
 

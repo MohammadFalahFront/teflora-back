@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\Admin;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\Appointment\AppointmentPaymentRequest;
 use App\Http\Requests\Admin\Appointment\AppointmentReasonRequest;
+use App\Http\Requests\Admin\Assessment\AssessmentFeeRequest;
 use App\Http\Requests\Admin\Assessment\AssessmentIndexRequest;
 use App\Http\Requests\Admin\Assessment\AssessmentSlotsRequest;
 use App\Http\Requests\Admin\Assessment\BookAssessmentRequest;
@@ -140,6 +141,13 @@ class AssessmentController extends Controller
     public function payment(AppointmentPaymentRequest $request, Assessment $assessment): JsonResponse
     {
         $this->service->setPayment($assessment, $request->validated('method'), $request->user(), $request->validated('fee'), $request->has('fee'));
+
+        return ApiResponse::updated($this->payload($request, $assessment->refresh()));
+    }
+
+    public function fee(AssessmentFeeRequest $request, Assessment $assessment): JsonResponse
+    {
+        $this->service->setFee($assessment, $request->validated('fee'));
 
         return ApiResponse::updated($this->payload($request, $assessment->refresh()));
     }

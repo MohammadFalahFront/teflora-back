@@ -124,6 +124,41 @@ class BookingTest extends TestCase
         $this->book($this->accepted(), '2026-12-20 10:15')->assertStatus(422); // not on the half hour
     }
 
+    public function test_parent_chooses_a_consultant_and_books_only_their_working_hours(): void
+    {
+        $sara = $this->consultant('Sara'); // Sundays 09:00-11:00
+        $omar = User::factory()->employee()->create(['name' => 'Omar', 'is_consultant' => true]);
+        $omar->workingHours()->create(['weekday' => 0, 'start_time' => '10:00', 'end_time' => '12:00']);
+        User::factory()->employee()->create(['name' => 'No hours', 'is_consultant' => true]);
+        $inactive = $this->consultant('Inactive');
+        $inactive->update(['status' => 'inactive']);
+
+        Sanctum::actingAs(User::factory()->parent()->create());
+        $this->getJson('/api/me/appointment-slots')->assertOk()
+            ->assertJsonPath('data.consultants.*.id', [$omar->id, $sara->id])
+            ->assertJsonPath('data.consultants.0.first_date', '2026-12-20')
+            ->assertJsonPath('data.days.0.times', ['09:00', '09:30', '10:00', '10:30', '11:00', '11:30']);
+        $this->getJson("/api/me/appointment-slots?consultant_id={$omar->id}")->assertOk()
+            ->assertJsonCount(2, 'data.consultants')
+            ->assertJsonPath('data.days.0.times', ['10:00', '10:30', '11:00', '11:30']);
+        $this->getJson("/api/me/appointment-slots?consultant_id={$inactive->id}")->assertJsonPath('data.days', []);
+
+        $book = function (User $consultant, string $time) {
+            $request = $this->accepted();
+            Sanctum::actingAs($request->guardian);
+
+            return $this->postJson("/api/me/consultation-requests/{$request->id}/appointment", ['starts_at' => $time, 'consultant_id' => $consultant->id]);
+        };
+        // Sara is free then, but the parent chose Omar, who is not working yet.
+        $book($omar, '2026-12-20 09:00')->assertStatus(409)->assertJsonPath('reason', 'slot_unavailable');
+        $book($inactive, '2026-12-20 09:00')->assertStatus(409);
+        $book($omar, '2026-12-20 10:00')->assertCreated()->assertJsonPath('data.consultant.id', $omar->id);
+        // Taken now, although Sara is still free at that time.
+        $book($omar, '2026-12-20 10:00')->assertStatus(409);
+        $this->getJson("/api/me/appointment-slots?consultant_id={$omar->id}")->assertJsonPath('data.days.0.times', ['10:30', '11:00', '11:30']);
+        $book($sara, '2026-12-20 10:00')->assertCreated()->assertJsonPath('data.consultant.id', $sara->id);
+    }
+
     public function test_parent_reschedules_and_cancels_up_to_24_hours_before(): void
     {
         $this->consultant();

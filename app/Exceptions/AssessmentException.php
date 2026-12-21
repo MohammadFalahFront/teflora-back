@@ -30,6 +30,12 @@ class AssessmentException extends ApiException
         return new self(__('messages.assessments.wrong_status'), 'wrong_status', 409, ['status' => $status]);
     }
 
+    /** The fee of a paid assessment is locked until the payment is undone. */
+    public static function alreadyPaid(): self
+    {
+        return new self(__('messages.assessments.already_paid'), 'already_paid', 409);
+    }
+
     public static function notStartedYet(): self
     {
         return new self(__('messages.booking.not_started'), 'not_started_yet', 409);

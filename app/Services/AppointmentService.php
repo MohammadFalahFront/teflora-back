@@ -21,8 +21,8 @@ use Throwable;
 use App\Support\StaffNotifier;
 
 /**
- * Appointments: the parent books a free slot of an accepted request (the consultant is picked for
- * them), may move or cancel it up to 24 hours before; staff move, postpone, cancel (with a reason),
+ * Appointments: the parent books a free slot of an accepted request (with the consultant they
+ * choose, or one picked for them), may move or cancel it up to 24 hours before; staff move, postpone, cancel (with a reason),
  * mark no-shows and record payment at the center. The parent is told of every change.
  *
  * @extends BaseService<Appointment>
@@ -87,16 +87,17 @@ class AppointmentService extends BaseService
         }
     }
 
-    /** The parent books a free slot for an accepted request. */
-    public function book(ConsultationRequest $request, CarbonImmutable $startLocal, User $parent): Appointment
+    /** The parent books a free slot for an accepted request, with the consultant they chose (null = anyone free). */
+    public function book(ConsultationRequest $request, CarbonImmutable $startLocal, User $parent, ?int $chosenConsultantId = null): Appointment
     {
-        $appointment = DB::transaction(function () use ($request, $startLocal, $parent) {
+        $appointment = DB::transaction(function () use ($request, $startLocal, $parent, $chosenConsultantId) {
             $request = ConsultationRequest::whereKey($request->id)->lockForUpdate()->firstOrFail();
             if ($request->status !== ConsultationRequestStatus::Accepted) {
                 throw BookingException::notBookable($request->status->value);
             }
 
-            $consultantId = $this->lockedPick($startLocal);
+            $consultantId = $this->lockedPick($startLocal, only: $chosenConsultantId);
+
             return $this->createFor($request, $consultantId, $startLocal, $parent);
         });
 
@@ -248,7 +249,7 @@ class AppointmentService extends BaseService
     }
 
     /** Serialises bookings so two parents cannot take the last consultant at the same time. */
-    private function lockedPick(CarbonImmutable $startLocal, ?int $prefer = null, ?int $ignore = null): int
+    private function lockedPick(CarbonImmutable $startLocal, ?int $prefer = null, ?int $ignore = null, ?int $only = null): int
     {
         if ($startLocal->format('i') % $this->slots->step() !== 0) {
             throw BookingException::slotUnavailable();
@@ -256,7 +257,7 @@ class AppointmentService extends BaseService
         // Lock the consultants' rows so concurrent bookings of the same time queue up here.
         User::where('is_consultant', true)->lockForUpdate()->get(['id']);
 
-        return $this->slots->pickConsultant($startLocal, $prefer, $ignore) ?? throw BookingException::slotUnavailable();
+        return $this->slots->pickConsultant($startLocal, $prefer, $ignore, $only) ?? throw BookingException::slotUnavailable();
     }
 
     private function ensureStaffSlot(int $consultantId, CarbonImmutable $startLocal, ?int $ignore): void

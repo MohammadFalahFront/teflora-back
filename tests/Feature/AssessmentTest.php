@@ -339,4 +339,42 @@ class AssessmentTest extends TestCase
         $this->artisan('appointments:send-reminders')->assertSuccessful();
         Notification::assertSentTo($other->child->guardian, AssessmentNotification::class, fn ($n, $channels, $notifiable) => $n->toArray($notifiable)['kind'] === 'assessment_reminder');
     }
+
+    public function test_staff_set_the_fee_of_one_assessment_and_the_parent_sees_it(): void
+    {
+        // Booked before any fee was set: the parent owes nothing yet.
+        $assessment = $this->book($this->consultation(), $this->specialist());
+        $this->assertNull($assessment->fee);
+        $url = self::URL."/{$assessment->id}";
+
+        Sanctum::actingAs($this->staff());
+        $this->patchJson("{$url}/fee", ['fee' => 25])->assertForbidden();
+
+        $cashier = User::factory()->employee()->create();
+        $cashier->givePermissionTo(['assessments.payment', 'assessments.view_all']);
+        Sanctum::actingAs($cashier);
+        $this->patchJson("{$url}/fee", [])->assertStatus(422);
+        $this->patchJson("{$url}/fee", ['fee' => -1])->assertStatus(422);
+        $this->patchJson("{$url}/fee", ['fee' => 25.5])->assertOk()
+            ->assertJsonPath('data.assessment.fee', 25.5)->assertJsonPath('data.assessment.paid', false);
+
+        Sanctum::actingAs($assessment->guardian);
+        $this->getJson("/api/me/assessments/{$assessment->id}")->assertJsonPath('data.assessment.fee', 25.5)->assertJsonPath('data.assessment.currency', 'JOD');
+        $this->getJson('/api/me/finance')->assertJsonPath('data.totals.upcoming', 25.5);
+
+        // Locked once paid.
+        Sanctum::actingAs($cashier);
+        $this->postJson("{$url}/payment", ['method' => 'cash'])->assertOk();
+        $this->patchJson("{$url}/fee", ['fee' => 30])->assertStatus(409)->assertJsonPath('reason', 'already_paid');
+    }
+
+    public function test_a_fee_can_be_given_when_booking(): void
+    {
+        $consultation = $this->consultation();
+        Sanctum::actingAs($this->staff());
+        $this->postJson(self::URL, [
+            'child_id' => $consultation->child_id, 'consultation_id' => $consultation->id,
+            'specialist_id' => $this->specialist()->id, 'starts_at' => '2026-12-21 10:00', 'fee' => 60,
+        ])->assertCreated()->assertJsonPath('data.fee', 60);
+    }
 }

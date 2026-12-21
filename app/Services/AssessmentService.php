@@ -216,8 +216,8 @@ class AssessmentService extends BaseService
                 'ends_at' => $start->utc()->addMinutes($this->minutes()),
                 'status' => AssessmentStatus::Scheduled,
                 'booked_by' => $actor->id,
-                // The fee as it is now; changing it later does not touch booked assessments.
-                'fee' => Setting::get('booking.assessment_fee'),
+                // The given fee, or the one of the settings as it is now; changing those later does not touch booked assessments.
+                'fee' => array_key_exists('fee', $data) ? $data['fee'] : Setting::get('booking.assessment_fee'),
                 'currency' => Setting::get('booking.currency', 'JOD'),
             ]);
             $assessment->update(['reference' => sprintf('M-%05d', $assessment->id)]);
@@ -602,6 +602,23 @@ class AssessmentService extends BaseService
             $changes['currency'] = $assessment->currency ?: Setting::get('booking.currency', 'JOD');
         }
         $assessment->update($changes);
+
+        return $this->show($assessment->refresh());
+    }
+
+    /** Changes what the parent has to pay (null = no fee). Once paid, the payment is undone first. */
+    public function setFee(Assessment $assessment, mixed $fee): Assessment
+    {
+        if ($assessment->status === AssessmentStatus::Cancelled) {
+            throw AssessmentException::wrongStatus($assessment->status->value);
+        }
+        if ($assessment->paid_at !== null) {
+            throw AssessmentException::alreadyPaid();
+        }
+        $assessment->update([
+            'fee' => $fee === null ? null : round((float) $fee, 2),
+            'currency' => $assessment->currency ?: Setting::get('booking.currency', 'JOD'),
+        ]);
 
         return $this->show($assessment->refresh());
     }

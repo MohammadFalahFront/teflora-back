@@ -86,28 +86,55 @@ class SlotService
         return $slots;
     }
 
-    /** What the parent sees: days with free times, no consultant names. @return list<array{date: string, times: list<string>}> */
-    public function parentDays(): array
+    /**
+     * What the parent sees: the consultants who have a free time within the window, and the days and times
+     * of the chosen one (or of anyone when none is chosen).
+     *
+     * @return array{consultants: list<array{id: int, name: string, specialization: ?string, first_date: string}>, days: list<array{date: string, times: list<string>}>}
+     */
+    public function parentAvailability(?int $consultantId = null): array
     {
         [$from, $to] = $this->parentWindow();
+        $free = $this->free($from, $to);
 
-        return collect($this->free($from, $to))
-            ->map(fn (array $times, string $date) => ['date' => $date, 'times' => array_keys($times)])
-            ->values()->all();
+        $firstDates = [];
+        $days = [];
+        foreach ($free as $date => $times) {
+            foreach ($times as $ids) {
+                foreach ($ids as $id) {
+                    $firstDates[$id] ??= $date;
+                }
+            }
+            $offered = $consultantId ? array_filter($times, fn (array $ids) => in_array($consultantId, $ids, true)) : $times;
+            if ($offered) {
+                $days[] = ['date' => $date, 'times' => array_keys($offered)];
+            }
+        }
+
+        $consultants = User::query()->whereKey(array_keys($firstDates))->with('specialization')->orderBy('name')->get()
+            ->map(fn (User $user) => [
+                'id' => $user->id,
+                'name' => $user->name,
+                'specialization' => $user->specialization?->name,
+                'first_date' => $firstDates[$user->id],
+            ])->all();
+
+        return ['consultants' => $consultants, 'days' => $days];
     }
 
     /**
      * A free consultant at a parent-bookable time: the preferred one if free, otherwise the one
      * with the fewest appointments that day. Null when the time is not an offered slot.
+     * With $only the parent chose this consultant, so nobody else will do.
      */
-    public function pickConsultant(CarbonImmutable $startLocal, ?int $prefer = null, ?int $ignoreAppointmentId = null): ?int
+    public function pickConsultant(CarbonImmutable $startLocal, ?int $prefer = null, ?int $ignoreAppointmentId = null, ?int $only = null): ?int
     {
         [$from, $to] = $this->parentWindow();
         if ($startLocal->lt($from) || $startLocal->gt($to->endOfDay())) {
             return null;
         }
 
-        $free = $this->free($startLocal->startOfDay(), $startLocal->startOfDay(), null, $ignoreAppointmentId)[$startLocal->toDateString()][$startLocal->format('H:i')] ?? [];
+        $free = $this->free($startLocal->startOfDay(), $startLocal->startOfDay(), $only, $ignoreAppointmentId)[$startLocal->toDateString()][$startLocal->format('H:i')] ?? [];
         if (! $free) {
             return null;
         }
